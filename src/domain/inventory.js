@@ -1,4 +1,5 @@
 import { DomainError } from './errors.js';
+import { assertTransition } from './bookingStateMachine.js';
 import { newId, newReference } from './ids.js';
 import { Queue } from './waitlistQueue.js';
 
@@ -219,6 +220,7 @@ export function cancelBooking(store, bookingId) {
     throw new DomainError('Booking is already cancelled.', 'ALREADY_CANCELLED');
   }
 
+  assertTransition(booking.status, 'cancelled');
   const tier = requireTier(store, booking.eventId, booking.tierId);
   tier.available += booking.quantity;
   // Keep the booking in both indexes so its history is still accessible.

@@ -5,6 +5,7 @@ import { searchEvents } from '../src/domain/eventSearch.js';
 import {
   addTier,
   bookTickets,
+  cancelBooking,
   createEvent,
   createStore,
   listEventSummaries,
@@ -31,6 +32,17 @@ function createPublishedEvent(store, capacity, priceCents = 5000) {
   const tier = addTier(store, event.id, { name: 'General', priceCents, capacity });
   publishEvent(store, event.id);
   return { event, tier };
+}
+
+function createBooking(store, capacity = 2) {
+  const { event, tier } = createPublishedEvent(store, capacity);
+  const booking = bookTickets(store, {
+    eventId: event.id,
+    tierId: tier.id,
+    customerName: 'Customer',
+    quantity: 1,
+  });
+  return { booking, tier };
 }
 
 test('S02: valid events receive an id, are drafts, and are hidden publicly', () => {
@@ -213,3 +225,37 @@ test('S06: zero, negative, fractional, and over-limit quantities return VALIDATI
   assert.equal(tier.available, 20);
   assert.equal(store.bookings.size, 0);
 });
+
+test('cancelling a pending booking restores inventory and changes its status', () => {
+  const store = createStore();
+  const { booking, tier } = createBooking(store);
+
+  cancelBooking(store, booking.id);
+
+  assert.equal(booking.status, 'cancelled');
+  assert.equal(tier.available, tier.capacity);
+});
+
+test('cancelling an already-cancelled booking preserves its existing error behaviour', () => {
+  const store = createStore();
+  const { booking, tier } = createBooking(store);
+  cancelBooking(store, booking.id);
+  const availableAfterFirstCancellation = tier.available;
+
+  assertErrorCode(() => cancelBooking(store, booking.id), 'ALREADY_CANCELLED');
+  assert.equal(booking.status, 'cancelled');
+  assert.equal(tier.available, availableAfterFirstCancellation);
+});
+
+for (const terminalStatus of ['refunded', 'checked_in']) {
+  test(`${terminalStatus} bookings cannot be cancelled or restore inventory`, () => {
+    const store = createStore();
+    const { booking, tier } = createBooking(store);
+    booking.status = terminalStatus;
+    const availableBeforeCancellation = tier.available;
+
+    assertErrorCode(() => cancelBooking(store, booking.id), 'INVALID_TRANSITION');
+    assert.equal(booking.status, terminalStatus);
+    assert.equal(tier.available, availableBeforeCancellation);
+  });
+}
