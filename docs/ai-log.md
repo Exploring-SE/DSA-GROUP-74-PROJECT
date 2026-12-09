@@ -32,7 +32,7 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **Verification:** Ran the benchmark command and confirmed that both lookup methods returned the expected records. The results demonstrated the difference between O(n) array searching and expected O(1) Map lookup. PowerShell blocked the `npm` wrapper due to its execution policy, so the equivalent `npm.cmd run benchmark` command was used successfully.
 
 ## Build 2
-### Prompt 1: Build 2 implementation (docs/build-2.md)
+### Build 2 prompt (docs/build-2.md)
 - **What I asked:** Build event search, filtering, sorting, publishing, and tests for Build 2, following the prompt's rules for dates, money, errors, and avoiding input mutation.
 - **What came back:** Added `sorting.js`, `eventSearch.js`, publishing and unpublishing in `inventory.js`, tests in `test/`, and an `npm test` script in `package.json`.
 - **What was wrong (or "nothing"):** The first version could publish but not unpublish events, and it did not identify missing event details. I added `unpublishEvent`, required-field validation, and tests for all three S04 criteria. The organizer login and button-confirmation UI are outside this domain implementation.
