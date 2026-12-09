@@ -1,0 +1,49 @@
+# AI log
+
+Every time you give an AI tool a significant prompt, add an entry. Three lines each.
+"Nothing was wrong" is allowed, but it is rarely true. Your instructor will read this.
+
+## Build 1
+
+### Prompt 1: Build 1 prompt (docs/build-1.md)
+- **What I asked:** Create a custom DomainError class that extends the standard JavaScript Error class and includes a machine-readable error code property (such as VALIDATION, NOT_FOUND, or SOLD_OUT).
+- **What came back:** A JavaScript file (errors.js) that creates and exports DomainError based on the built-in Error. When a new error is created, it sets the error message, names it "DomainError", and saves the error code.
+- **What was wrong (or "nothing"):** Nothing — errors.js works as expected.
+
+### Prompt 2: Build 1 prompt (docs/build-1.md)
+- **What I asked:** Write two functions, newId() and newReference(), using Node's built-in crypto module instead of Math.random() to securely generate unique IDs and short, readable booking codes.
+- **What came back:** A JavaScript module (ids.js) importing randomUUID and randomInt from node:crypto. It implemented newId() to return a standard UUID, and newReference() to generate an 8-character code from a custom alphabet that omits easily confused characters (0, 1, I, and O).
+- **What was wrong (or "nothing"):** ids.js met the requirements: cryptographic IDs, a short readable reference code, and no Math.random usage. 
+
+### Prompt 3: Build 1 prompt (Task 3 – FIFO Linked-List Queue): 
+- **What I asked:** Asked GitHub Copilot to implement src/domain/waitlistQueue.js as a FIFO queue using a linked list and private class fields. The implementation was required to provide O(1) enqueue, dequeue, peek and size operations without using Array.shift().
+- **What came back:** Copilot generated the Queue class and its linked-list implementation.
+- **What was wrong (or "nothing"):** Reviewed the implementation, particularly the head and tail updates, empty-queue handling and size tracking. [Document any actual issue discovered and the correction made. If none, state: No issues were found during review, and no corrections were necessary.]
+
+### Prompt 5: Build 1 prompt (docs/build-2.md)
+- **What I asked:**  Write a demo script (`scripts/demo.js`) that walks through a complete booking scenario: an event sells out, a new booking gets rejected, two people are added to the waitlist, an existing booking is cancelled, and the next person in line is identified.
+- **What came back:**  A JavaScript script (`scripts/demo.js`) that simulates a "Summer Music Festival" with a capacity of 2 tickets. It sets up basic functions to book tickets, join a waitlist, and cancel a booking, then runs through the full story: Abdulquadri buys both tickets, Grace's booking is refused, Favour and Isaac join the waitlist, Abdulquadri cancels, and Favour is named as the next person in line.
+- **What was wrong (or "nothing"):** After a booking was cancelled, the script only printed the name of the next person (`waitlist[0]`) without actually moving them off the waitlist. I fixed this by using `.shift()` to remove the first person from the queue when a spot opens up.
+
+### Prompt 6: Build 1 prompt (Task 6 – Booking Lookup Performance Benchmark)
+- **What I asked:** Asked the AI coding tool to implement `scripts/benchmark-lookup.js` to compare the performance of `Array.find()` and `Map.get()` using 100,000 sample bookings and 500 lookup operations.
+- **What came back:** The AI generated a benchmark using the same booking records in an Array and a Map, with unique references created using `randomUUID()` and execution times measured using `performance` from `node:perf_hooks`.
+- **What was wrong (or "nothing"):** Reviewed the sample data generation, lookup targets, timing logic and result validation. No issues were found, so no corrections were necessary.
+- **Verification:** Ran the benchmark command and confirmed that both lookup methods returned the expected records. The results demonstrated the difference between O(n) array searching and expected O(1) Map lookup. PowerShell blocked the `npm` wrapper due to its execution policy, so the equivalent `npm.cmd run benchmark` command was used successfully.
+
+## Build 3
+
+### Prompt 1: Build 3 Task 1 (docs/architecture.md)
+- **What I asked:** Create `docs/architecture.md` with exactly three Mermaid diagrams: a layered architecture showing routes, services, domain rules and repositories; a data model for users, events, ticket tiers and bookings; and the booking lifecycle with only the states and transitions allowed by Build 3.
+- **What came back:** An architecture document containing the three requested diagrams, explanations for the responsibilities and boundaries of each layer, the project data relationships, and the pending, paid, cancelled, refunded and checked-in booking states.
+- **What was wrong (or "nothing"):** The requested `docs/build-3.md` file was not present during the first review, so the document was checked against the prompt and available project files. After `docs/build-3.md` was added, the architecture was reviewed again and no corrections were necessary.
+
+### Prompt 2: Build 3 Task 3 (src/http/router.js)
+- **What I asked:** Implement a small independently testable ES module router using only Node.js built-ins, with method and path matching, dynamic `:param` values, consistent trailing-slash handling, safe parameter decoding, wrong-method protection and not-found handling. Add focused `node:test` tests.
+- **What came back:** A `createRouter()` factory with `register()` and `dispatch()` methods. Routes are matched by normalized HTTP method and path, dynamic parameters are extracted and decoded, unmatched routes return `null`, and malformed encoded parameters are handled without throwing. Focused tests were added for matching, parameters, wrong methods, unknown routes and malformed encoding.
+- **What was wrong (or "nothing"):** No implementation issues were found during review. The router tests passed, including the additional trailing-slash test.
+
+### Prompt 3: Build 3 Task 4 (src/http/app.js)
+- **What I asked:** Implement a small Node.js `node:http` server that uses the existing router for `GET /health`, returns JSON errors for unknown API paths and malformed JSON, serves safe static files from `public/`, blocks directory traversal, avoids exposing stack traces, and remains testable without automatically listening on a fixed port. Add real HTTP tests.
+- **What came back:** An exported `createApp()` function that creates the HTTP server, registers `/health` through the existing router, parses JSON request bodies, returns consistent JSON errors, serves `public/index.html` and common content types, and verifies resolved and real paths remain inside `public/`. A minimal `public/index.html` fixture and real HTTP tests were added.
+- **What was wrong (or "nothing"):** No implementation issues were found during review. All 11 router and server tests passed, including `/health`, API 404 handling, malformed JSON, static-file serving, traversal protection and the absence of stack traces in error responses.
