@@ -37,3 +37,19 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:** Added `sorting.js`, `eventSearch.js`, publishing and unpublishing in `inventory.js`, tests in `test/`, and an `npm test` script in `package.json`.
 - **What was wrong (or "nothing"):** The first version could publish but not unpublish events, and it did not identify missing event details. I added `unpublishEvent`, required-field validation, and tests for all three S04 criteria. The organizer login and button-confirmation UI are outside this domain implementation.
 - **Verification:** `npm.cmd test` passed all 23 tests. No other prompt rules were unclear.
+## Build 3
+
+### Prompt 1: Build 3 Task 1 (docs/architecture.md)
+- **What I asked:** Create `docs/architecture.md` with exactly three Mermaid diagrams: a layered architecture showing routes, services, domain rules and repositories; a data model for users, events, ticket tiers and bookings; and the booking lifecycle with only the states and transitions allowed by Build 3.
+- **What came back:** An architecture document containing the three requested diagrams, explanations for the responsibilities and boundaries of each layer, the project data relationships, and the pending, paid, cancelled, refunded and checked-in booking states.
+- **What was wrong (or "nothing"):** The requested `docs/build-3.md` file was not present during the first review, so the document was checked against the prompt and available project files. After `docs/build-3.md` was added, the architecture was reviewed again and no corrections were necessary.
+
+### Prompt 2: Build 3 Task 3 (src/http/router.js)
+- **What I asked:** Implement a small independently testable ES module router using only Node.js built-ins, with method and path matching, dynamic `:param` values, consistent trailing-slash handling, safe parameter decoding, wrong-method protection and not-found handling. Add focused `node:test` tests.
+- **What came back:** A `createRouter()` factory with `register()` and `dispatch()` methods. Routes are matched by normalized HTTP method and path, dynamic parameters are extracted and decoded, unmatched routes return `null`, and malformed encoded parameters are handled without throwing. Focused tests were added for matching, parameters, wrong methods, unknown routes and malformed encoding.
+- **What was wrong (or "nothing"):** No implementation issues were found during review. The router tests passed, including the additional trailing-slash test.
+
+### Prompt 3: Build 3 Task 4 (src/http/app.js)
+- **What I asked:** Implement a small Node.js `node:http` server that uses the existing router for `GET /health`, returns JSON errors for unknown API paths and malformed JSON, serves safe static files from `public/`, blocks directory traversal, avoids exposing stack traces, and remains testable without automatically listening on a fixed port. Add real HTTP tests.
+- **What came back:** An exported `createApp()` function that creates the HTTP server, registers `/health` through the existing router, parses JSON request bodies, returns consistent JSON errors, serves `public/index.html` and common content types, and verifies resolved and real paths remain inside `public/`. A minimal `public/index.html` fixture and real HTTP tests were added.
+- **What was wrong (or "nothing"):** No implementation issues were found during review. All 11 router and server tests passed, including `/health`, API 404 handling, malformed JSON, static-file serving, traversal protection and the absence of stack traces in error responses.
