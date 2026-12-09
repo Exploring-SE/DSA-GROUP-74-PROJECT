@@ -20,7 +20,7 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:** Copilot generated the Queue class and its linked-list implementation.
 - **What was wrong (or "nothing"):** Reviewed the implementation, particularly the head and tail updates, empty-queue handling and size tracking. [Document any actual issue discovered and the correction made. If none, state: No issues were found during review, and no corrections were necessary.]
 
-### Prompt 5: Build 1 prompt (docs/build-2.md)
+### Prompt 5: Build 1 prompt (docs/build-1.md)
 - **What I asked:**  Write a demo script (`scripts/demo.js`) that walks through a complete booking scenario: an event sells out, a new booking gets rejected, two people are added to the waitlist, an existing booking is cancelled, and the next person in line is identified.
 - **What came back:**  A JavaScript script (`scripts/demo.js`) that simulates a "Summer Music Festival" with a capacity of 2 tickets. It sets up basic functions to book tickets, join a waitlist, and cancel a booking, then runs through the full story: Abdulquadri buys both tickets, Grace's booking is refused, Favour and Isaac join the waitlist, Abdulquadri cancels, and Favour is named as the next person in line.
 - **What was wrong (or "nothing"):** After a booking was cancelled, the script only printed the name of the next person (`waitlist[0]`) without actually moving them off the waitlist. I fixed this by using `.shift()` to remove the first person from the queue when a spot opens up.
@@ -30,3 +30,10 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:** The AI generated a benchmark using the same booking records in an Array and a Map, with unique references created using `randomUUID()` and execution times measured using `performance` from `node:perf_hooks`.
 - **What was wrong (or "nothing"):** Reviewed the sample data generation, lookup targets, timing logic and result validation. No issues were found, so no corrections were necessary.
 - **Verification:** Ran the benchmark command and confirmed that both lookup methods returned the expected records. The results demonstrated the difference between O(n) array searching and expected O(1) Map lookup. PowerShell blocked the `npm` wrapper due to its execution policy, so the equivalent `npm.cmd run benchmark` command was used successfully.
+
+## Build 2
+### Prompt 1: Build 2 implementation (docs/build-2.md)
+- **What I asked:** Build event search, filtering, sorting, publishing, and tests for Build 2, following the prompt's rules for dates, money, errors, and avoiding input mutation.
+- **What came back:** Added `sorting.js`, `eventSearch.js`, publishing and unpublishing in `inventory.js`, tests in `test/`, and an `npm test` script in `package.json`.
+- **What was wrong (or "nothing"):** The first version could publish but not unpublish events, and it did not identify missing event details. I added `unpublishEvent`, required-field validation, and tests for all three S04 criteria. The organizer login and button-confirmation UI are outside this domain implementation.
+- **Verification:** `npm.cmd test` passed all 23 tests. No other prompt rules were unclear.
