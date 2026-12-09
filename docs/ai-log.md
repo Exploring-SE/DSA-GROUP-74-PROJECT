@@ -30,3 +30,20 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:** The AI generated a benchmark using the same booking records in an Array and a Map, with unique references created using `randomUUID()` and execution times measured using `performance` from `node:perf_hooks`.
 - **What was wrong (or "nothing"):** Reviewed the sample data generation, lookup targets, timing logic and result validation. No issues were found, so no corrections were necessary.
 - **Verification:** Ran the benchmark command and confirmed that both lookup methods returned the expected records. The results demonstrated the difference between O(n) array searching and expected O(1) Map lookup. PowerShell blocked the `npm` wrapper due to its execution policy, so the equivalent `npm.cmd run benchmark` command was used successfully.
+
+## Build 3
+
+### Prompt 1: Build 3 Task 1 (docs/architecture.md)
+- **What I asked:** Create `docs/architecture.md` with exactly three Mermaid diagrams: a layered architecture showing routes, services, domain rules and repositories; a data model for users, events, ticket tiers and bookings; and the booking lifecycle with only the states and transitions allowed by Build 3.
+- **What came back:** An architecture document containing the three requested diagrams, explanations for the responsibilities and boundaries of each layer, the project data relationships, and the pending, paid, cancelled, refunded and checked-in booking states.
+- **What was wrong (or "nothing"):** The requested `docs/build-3.md` file was not present during the first review, so the document was checked against the prompt and available project files. After `docs/build-3.md` was added, the architecture was reviewed again and no corrections were necessary.
+
+### Prompt 2: Build 3 Task 3 (src/http/router.js)
+- **What I asked:** Implement a small independently testable ES module router using only Node.js built-ins, with method and path matching, dynamic `:param` values, consistent trailing-slash handling, safe parameter decoding, wrong-method protection and not-found handling. Add focused `node:test` tests.
+- **What came back:** A `createRouter()` factory with `register()` and `dispatch()` methods. Routes are matched by normalized HTTP method and path, dynamic parameters are extracted and decoded, unmatched routes return `null`, and malformed encoded parameters are handled without throwing. Focused tests were added for matching, parameters, wrong methods, unknown routes and malformed encoding.
+- **What was wrong (or "nothing"):** No implementation issues were found during review. The router tests passed, including the additional trailing-slash test.
+
+### Prompt 3: Build 3 Task 4 (src/http/app.js)
+- **What I asked:** Implement a small Node.js `node:http` server that uses the existing router for `GET /health`, returns JSON errors for unknown API paths and malformed JSON, serves safe static files from `public/`, blocks directory traversal, avoids exposing stack traces, and remains testable without automatically listening on a fixed port. Add real HTTP tests.
+- **What came back:** An exported `createApp()` function that creates the HTTP server, registers `/health` through the existing router, parses JSON request bodies, returns consistent JSON errors, serves `public/index.html` and common content types, and verifies resolved and real paths remain inside `public/`. A minimal `public/index.html` fixture and real HTTP tests were added.
+- **What was wrong (or "nothing"):** No implementation issues were found during review. All 11 router and server tests passed, including `/health`, API 404 handling, malformed JSON, static-file serving, traversal protection and the absence of stack traces in error responses.
