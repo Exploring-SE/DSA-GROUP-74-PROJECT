@@ -38,6 +38,10 @@
 
 *Written by you, in pairs, during the Build 2 class. Add your three criteria here before you paste the AI prompt below.*
 
+- **Given** I am logged in as the organizer and viewing my saved draft event **When** I click the "Publish" button (and all required event fields are complete), **Then** the event status changes to "Published" and it becomes publicly visible and searchable to attendees.
+- **Given** my event is currently in "Published" status **When** I click the "Unpublish" button and confirm the action **Then** the event status reverts to "Draft" (or "Unpublished") and it is immediately hidden from public listings and search results.
+- **Given** I am viewing a draft event that is missing required details (such as a title, date, or location) **When** I attempt to publish the event **Then** the system prevents it from going live and displays an error message highlighting the missing fields.
+
 ### S05: As an attendee, I want to search, filter and sort published events, so that I can find one I like
 
 - **Given** events titled "Lagos Tech Meetup" and "Abuja Jazz Night"
