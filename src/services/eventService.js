@@ -2,8 +2,8 @@ import { searchEvents } from '../domain/eventSearch.js';
 
 export function createEventService(repository) {
   return {
-    async createEvent(details) {
-      return repository.createEvent(details);
+    async createEvent(details, organizerId) {
+      return repository.createEvent(details, organizerId);
     },
 
     async addTier(eventId, details) {

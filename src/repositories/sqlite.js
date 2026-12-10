@@ -15,7 +15,7 @@ import { createDatabaseConnection } from '../db/connection.js';
 
 function mapEvent(row) {
   if (!row) return undefined;
-  return {
+  const event = {
     id: row.id,
     title: row.title,
     city: row.city,
@@ -23,6 +23,10 @@ function mapEvent(row) {
     date: row.date,
     published: Boolean(row.published),
   };
+  if (row.organizer_id !== null && row.organizer_id !== undefined) {
+    event.organizerId = row.organizer_id;
+  }
+  return event;
 }
 
 function mapTier(row) {
@@ -39,7 +43,7 @@ function mapTier(row) {
 
 function mapBooking(row) {
   if (!row) return undefined;
-  return {
+  const booking = {
     id: row.id,
     reference: row.reference,
     eventId: row.event_id,
@@ -49,12 +53,44 @@ function mapBooking(row) {
     priceCents: row.price_cents,
     status: row.status,
   };
+  if (row.user_id !== null && row.user_id !== undefined) {
+    booking.userId = row.user_id;
+  }
+  return booking;
+}
+
+function requireIdentity(value, label) {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new DomainError(`${label} is required.`, 'AUTH_REQUIRED');
+  }
+}
+
+function ensureUser(database, userId, role = 'attendee') {
+  requireIdentity(userId, 'User identity');
+  database.prepare(
+    'INSERT OR IGNORE INTO users (id, role) VALUES (?, ?)',
+  ).run(userId, role);
+}
+
+function ensureOrganizer(database, organizerId) {
+  requireIdentity(organizerId, 'Organizer identity');
+  const existing = database.prepare('SELECT role FROM users WHERE id = ?').get(organizerId);
+  if (!existing) {
+    database.prepare(
+      'INSERT INTO users (id, role) VALUES (?, ?)',
+    ).run(organizerId, 'organizer');
+    return;
+  }
+
+  if (existing.role !== 'organizer') {
+    throw new DomainError('The authenticated user is not an organizer.', 'FORBIDDEN');
+  }
 }
 
 function loadDomainStore(database) {
   const store = createStore();
   const eventRows = database.prepare(
-    'SELECT id, title, city, venue, date, published FROM events',
+    'SELECT id, organizer_id, title, city, venue, date, published FROM events',
   ).all();
   const tierRows = database.prepare(
     'SELECT id, event_id, name, price_cents, capacity, sold FROM ticket_tiers',
@@ -71,7 +107,7 @@ function loadDomainStore(database) {
 function loadBookingStore(database, bookingId) {
   const store = loadDomainStore(database);
   const row = database.prepare(
-    'SELECT id, reference, event_id, tier_id, customer_name, quantity, price_cents, status FROM bookings WHERE id = ?',
+    'SELECT id, reference, event_id, tier_id, user_id, customer_name, quantity, price_cents, status FROM bookings WHERE id = ?',
   ).get(bookingId);
   if (row) {
     const booking = mapBooking(row);
@@ -85,24 +121,36 @@ export function createSqliteRepository(databasePath) {
   const database = createDatabaseConnection(databasePath);
 
   return {
-    async createEvent(details) {
+    async createEvent(details, organizerId) {
       const temporaryStore = createStore();
       const event = createDomainEvent(temporaryStore, details);
+      if (organizerId !== undefined) {
+        ensureOrganizer(database, organizerId);
+        event.organizerId = organizerId;
+      }
       database.prepare(
-        'INSERT INTO events (id, title, city, venue, date, published) VALUES (?, ?, ?, ?, ?, ?)',
-      ).run(event.id, event.title, event.city, event.venue, event.date, event.published ? 1 : 0);
+        'INSERT INTO events (id, organizer_id, title, city, venue, date, published) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).run(
+        event.id,
+        organizerId ?? null,
+        event.title,
+        event.city,
+        event.venue,
+        event.date,
+        event.published ? 1 : 0,
+      );
       return event;
     },
 
     async getEvent(eventId) {
       return mapEvent(database.prepare(
-        'SELECT id, title, city, venue, date, published FROM events WHERE id = ?',
+        'SELECT id, organizer_id, title, city, venue, date, published FROM events WHERE id = ?',
       ).get(eventId));
     },
 
     async addTier(eventId, details) {
       const eventRow = database.prepare(
-        'SELECT id, title, city, venue, date, published FROM events WHERE id = ?',
+        'SELECT id, organizer_id, title, city, venue, date, published FROM events WHERE id = ?',
       ).get(eventId);
       const temporaryStore = createStore();
       if (eventRow) temporaryStore.events.set(eventId, mapEvent(eventRow));
@@ -144,7 +192,7 @@ export function createSqliteRepository(databasePath) {
       ).get(details?.tierId);
       const eventRow = tierRow
         ? database.prepare(
-          'SELECT id, title, city, venue, date, published FROM events WHERE id = ?',
+          'SELECT id, organizer_id, title, city, venue, date, published FROM events WHERE id = ?',
         ).get(tierRow.event_id)
         : undefined;
       const temporaryStore = createStore();
@@ -158,6 +206,10 @@ export function createSqliteRepository(databasePath) {
       }
 
       const booking = bookDomainTickets(temporaryStore, details);
+      if (details?.userId !== undefined) {
+        ensureUser(database, details.userId);
+        booking.userId = details.userId;
+      }
       database.exec('BEGIN');
       try {
         const reservation = database.prepare(
@@ -169,12 +221,13 @@ export function createSqliteRepository(databasePath) {
         }
 
         database.prepare(
-          'INSERT INTO bookings (id, reference, event_id, tier_id, customer_name, quantity, price_cents, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO bookings (id, reference, event_id, tier_id, user_id, customer_name, quantity, price_cents, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         ).run(
           booking.id,
           booking.reference,
           booking.eventId,
           booking.tierId,
+          booking.userId ?? null,
           booking.customerName,
           booking.quantity,
           booking.priceCents,
@@ -190,13 +243,13 @@ export function createSqliteRepository(databasePath) {
 
     async getBookingByReference(reference) {
       return mapBooking(database.prepare(
-        'SELECT id, reference, event_id, tier_id, customer_name, quantity, price_cents, status FROM bookings WHERE reference = ?',
+        'SELECT id, reference, event_id, tier_id, user_id, customer_name, quantity, price_cents, status FROM bookings WHERE reference = ?',
       ).get(reference));
     },
 
     async updateBookingStatus(reference, nextStatus) {
       const row = database.prepare(
-        'SELECT id, reference, event_id, tier_id, customer_name, quantity, price_cents, status FROM bookings WHERE reference = ?',
+        'SELECT id, reference, event_id, tier_id, user_id, customer_name, quantity, price_cents, status FROM bookings WHERE reference = ?',
       ).get(reference);
       if (!row) throw new DomainError('Booking was not found.', 'NOT_FOUND');
 

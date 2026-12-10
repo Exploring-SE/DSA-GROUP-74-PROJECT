@@ -19,15 +19,13 @@ function requireOwner(ownerId, userId) {
 }
 
 export function createBookingService(repository, paymentGateway) {
-  const owners = new Map();
-
   async function getOwnedBooking(reference, userId) {
     requireIdentity(userId);
     const booking = requireRecord(
       await repository.getBookingByReference(reference),
       'Booking',
     );
-    requireOwner(owners.get(reference), userId);
+    requireOwner(booking.userId, userId);
     return booking;
   }
 
@@ -44,9 +42,7 @@ export function createBookingService(repository, paymentGateway) {
         throw new DomainError('Tier was not found for this event.', 'NOT_FOUND');
       }
 
-      const booking = await repository.createBooking(details);
-      owners.set(booking.reference, userId);
-      return booking;
+      return repository.createBooking({ ...details, userId });
     },
 
     async payBooking(reference, userId, payment = {}) {

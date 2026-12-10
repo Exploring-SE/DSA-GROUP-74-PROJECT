@@ -95,6 +95,19 @@ test('creates events and tiers through the API', async () => {
   assert.equal(tier.eventId, event.id);
 });
 
+test('uses x-user-id for event ownership instead of a body organizerId', async () => {
+  const response = await makeRequest('POST', '/api/events', {
+    title: 'Authenticated Organizer Event',
+    city: 'Lagos',
+    venue: 'Civic Center',
+    date: '2026-12-20',
+    organizerId: 'untrusted-body-user',
+  }, { 'x-user-id': 'authenticated-organizer' });
+
+  assert.equal(response.statusCode, 201);
+  assert.equal(response.body.organizerId, 'authenticated-organizer');
+});
+
 test('publishes, unpublishes, and lists only published events', async () => {
   const published = await createEventAndTier({ details: { title: 'Published Event' } });
   const unpublished = await createEventAndTier({

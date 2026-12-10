@@ -160,8 +160,13 @@ export function createApp({
   router.register('GET', '/health', () => ({ statusCode: 200, body: { status: 'ok' } }));
 
   router.register('POST', '/api/events', async ({ request: context }) => {
-    requireIdentity(context.request);
-    return { statusCode: 201, body: await events.createEvent(requireBody(context.body)) };
+    return {
+      statusCode: 201,
+      body: await events.createEvent(
+        requireBody(context.body),
+        requireIdentity(context.request),
+      ),
+    };
   });
   router.register('POST', '/api/events/:id/tiers', async ({ request: context, params }) => {
     requireIdentity(context.request);
