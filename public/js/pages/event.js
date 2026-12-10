@@ -121,4 +121,7 @@ if (!eventId) showStatus('Choose an event from the discovery page.', 'error');
 else getEvent(eventId).then((event) => {
   if (!event) throw new Error('This event could not be found.');
   renderEvent(event);
-}).catch((error) => showStatus(error.message, 'error'));
+}).catch((error) => {
+  if (error.code === 'UNAUTHENTICATED') window.location.href = '/login.html';
+  showStatus(error.message, 'error');
+});

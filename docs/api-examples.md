@@ -1,53 +1,61 @@
-# Build 4 API examples
+# Build 7 API examples
 
-Start the server with `npm.cmd start` in one PowerShell window. These examples use `curl.exe`, which avoids PowerShell's `curl` alias. Run them in order.
+Start the server with `npm.cmd start`. Provision an organizer through the trusted seed process first:
+
+```powershell
+$env:AUTH_TOKEN_SECRET = 'replace-with-a-long-development-secret'
+$env:SEED_ORGANIZER_PASSWORD = 'organizer-password-123'
+$env:SEED_STAFF_PASSWORD = 'staff-password-123'
+npm.cmd run seed
+npm.cmd start
+```
+
+Run these PowerShell-friendly `curl.exe` examples in order. Public signup creates an attendee only.
 
 ```powershell
 $base = 'http://localhost:3000'
 
-$event = curl.exe -s -X POST "$base/api/events" `
-  -H 'x-user-id: organizer-1' `
+$organizer = curl.exe -s -X POST "$base/api/auth/login" `
   -H 'Content-Type: application/json' `
-  --data-raw '{"title":"Build 4 Concert","city":"Lagos","venue":"Civic Center","date":"2026-12-20"}' `
+  --data-raw '{"email":"organizer@example.com","password":"organizer-password-123"}' `
+  | ConvertFrom-Json
+$organizerToken = $organizer.token
+
+$event = curl.exe -s -X POST "$base/api/events" `
+  -H "Authorization: Bearer $organizerToken" `
+  -H 'Content-Type: application/json' `
+  --data-raw '{"title":"Build 7 Concert","city":"Lagos","venue":"Civic Center","date":"2026-12-20"}' `
   | ConvertFrom-Json
 $eventId = $event.id
 
 $tier = curl.exe -s -X POST "$base/api/events/$eventId/tiers" `
-  -H 'x-user-id: organizer-1' `
+  -H "Authorization: Bearer $organizerToken" `
   -H 'Content-Type: application/json' `
   --data-raw '{"name":"General","priceCents":5000,"capacity":10}' `
   | ConvertFrom-Json
 $tierId = $tier.id
 
-curl.exe -s -X POST "$base/api/events/$eventId/publish" `
-  -H 'x-user-id: organizer-1'
-
+curl.exe -s -X POST "$base/api/events/$eventId/publish" -H "Authorization: Bearer $organizerToken"
 curl.exe -s "$base/api/events?q=Concert&city=Lagos&maxPriceCents=5000&sort=date"
 
+$attendee = curl.exe -s -X POST "$base/api/auth/signup" `
+  -H 'Content-Type: application/json' `
+  --data-raw '{"email":"attendee@example.com","password":"attendee-password-123"}' `
+  | ConvertFrom-Json
+$attendeeToken = $attendee.token
+
 $booking = curl.exe -s -X POST "$base/api/bookings" `
-  -H 'x-user-id: attendee-1' `
+  -H "Authorization: Bearer $attendeeToken" `
   -H 'Content-Type: application/json' `
   --data-raw "{\"eventId\":\"$eventId\",\"tierId\":\"$tierId\",\"customerName\":\"Attendee One\",\"quantity\":1}" `
   | ConvertFrom-Json
 $reference = $booking.reference
 
 curl.exe -s -X POST "$base/api/bookings/$reference/pay" `
-  -H 'x-user-id: attendee-1' `
-  -H 'Content-Type: application/json' `
+  -H "Authorization: Bearer $attendeeToken" -H 'Content-Type: application/json' `
   --data-raw '{"token":"tok_success"}'
-
-$cancelBooking = curl.exe -s -X POST "$base/api/bookings" `
-  -H 'x-user-id: attendee-1' `
-  -H 'Content-Type: application/json' `
-  --data-raw "{\"eventId\":\"$eventId\",\"tierId\":\"$tierId\",\"customerName\":\"Attendee One\",\"quantity\":1}" `
-  | ConvertFrom-Json
-$cancelReference = $cancelBooking.reference
-
-curl.exe -s -X POST "$base/api/bookings/$cancelReference/cancel" `
-  -H 'x-user-id: attendee-1'
-
-curl.exe -s -X POST "$base/api/events/$eventId/unpublish" `
-  -H 'x-user-id: organizer-1'
+curl.exe -s "$base/api/bookings" -H "Authorization: Bearer $attendeeToken"
+curl.exe -s -X POST "$base/api/events/$eventId/unpublish" -H "Authorization: Bearer $organizerToken"
 ```
 
-Payment uses the mock token `tok_success`; `tok_declined` can be used to test a declined payment without changing the booking from `pending`.
+Use `tok_declined` to test a declined payment; the booking remains pending and can be retried with `tok_success`.

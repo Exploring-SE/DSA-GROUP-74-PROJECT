@@ -1,5 +1,7 @@
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
+  email TEXT UNIQUE,
+  password_hash TEXT,
   role TEXT NOT NULL CHECK (role IN ('organizer', 'attendee', 'staff'))
 );
 

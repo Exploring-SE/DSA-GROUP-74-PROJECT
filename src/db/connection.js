@@ -27,5 +27,8 @@ export function createDatabaseConnection(databasePath = DEFAULT_DATABASE_PATH) {
     name: 'user_id',
     sql: 'user_id TEXT REFERENCES users(id)',
   });
+  addMissingColumn(database, 'users', { name: 'email', sql: 'email TEXT' });
+  addMissingColumn(database, 'users', { name: 'password_hash', sql: 'password_hash TEXT' });
+  database.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users(email) WHERE email IS NOT NULL;');
   return database;
 }

@@ -77,5 +77,10 @@ export function createBookingService(repository, paymentGateway) {
 
       return repository.cancelBooking(booking.id);
     },
+
+    async listBookings(userId) {
+      requireIdentity(userId);
+      return repository.listBookingsByUserId(userId);
+    },
   };
 }

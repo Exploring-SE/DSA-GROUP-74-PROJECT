@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createApp } from './http/app.js';
 import { getPort } from './config.js';
 import { createSqliteRepository } from './repositories/sqlite.js';
+import { assertTokenSecret } from './lib/token.js';
 
 export function startServer({ port = getPort(), app, repository, logger = console } = {}) {
   const server = app ?? createApp({ repository: repository ?? createSqliteRepository() });
@@ -24,6 +25,7 @@ const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileUR
 
 if (isMainModule) {
   try {
+    assertTokenSecret();
     startServer();
   } catch (error) {
     console.error(`Server could not start: ${error.message}`);

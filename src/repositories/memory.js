@@ -14,8 +14,23 @@ import { DomainError } from '../domain/errors.js';
 
 export function createMemoryRepository() {
   const store = createStore();
+  const users = new Map();
 
   return {
+    async createUser(user) {
+      const record = { ...user };
+      users.set(record.id, record);
+      return record;
+    },
+
+    async getUserByEmail(email) {
+      return [...users.values()].find((user) => user.email === email);
+    },
+
+    async getUserById(userId) {
+      return users.get(userId);
+    },
+
     async createEvent(details, organizerId) {
       const event = createDomainEvent(store, details);
       if (organizerId !== undefined) event.organizerId = organizerId;
@@ -24,6 +39,17 @@ export function createMemoryRepository() {
 
     async getEvent(eventId) {
       return store.events.get(eventId);
+    },
+
+    async getEventDetails(eventId) {
+      const event = store.events.get(eventId);
+      if (!event) return undefined;
+
+      const tiers = [...store.tiers.values()].filter(
+        (tier) => tier.eventId === eventId,
+      );
+
+      return { ...event, tiers };
     },
 
     async addTier(eventId, details) {
@@ -69,6 +95,10 @@ export function createMemoryRepository() {
 
     async cancelBooking(bookingId) {
       return cancelDomainBooking(store, bookingId);
+    },
+
+    async listBookingsByUserId(userId) {
+      return [...store.bookings.values()].filter((booking) => booking.userId === userId);
     },
   };
 }

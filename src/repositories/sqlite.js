@@ -142,10 +142,45 @@ export function createSqliteRepository(databasePath) {
       return event;
     },
 
+    async createUser(user) {
+      database.prepare(
+        'INSERT INTO users (id, email, password_hash, role) VALUES (?, ?, ?, ?)',
+      ).run(user.id, user.email, user.passwordHash, user.role);
+      return { ...user };
+    },
+
+    async getUserByEmail(email) {
+      const row = database.prepare(
+        'SELECT id, email, password_hash, role FROM users WHERE email = ?',
+      ).get(email);
+      return row ? { id: row.id, email: row.email, passwordHash: row.password_hash, role: row.role } : undefined;
+    },
+
+    async getUserById(userId) {
+      const row = database.prepare(
+        'SELECT id, email, password_hash, role FROM users WHERE id = ?',
+      ).get(userId);
+      return row ? { id: row.id, email: row.email, passwordHash: row.password_hash, role: row.role } : undefined;
+    },
+
     async getEvent(eventId) {
       return mapEvent(database.prepare(
         'SELECT id, organizer_id, title, city, venue, date, published FROM events WHERE id = ?',
       ).get(eventId));
+    },
+
+    async getEventDetails(eventId) {
+      const event = mapEvent(database.prepare(
+    'SELECT id, organizer_id, title, city, venue, date, published FROM events WHERE id = ?',
+    ).get(eventId));
+
+    if (!event) return undefined;
+
+      const tiers = database.prepare(
+    'SELECT id, event_id, name, price_cents, capacity, sold FROM ticket_tiers WHERE event_id = ? ORDER BY rowid',
+    ).all(eventId).map(mapTier);
+
+    return { ...event, tiers };
     },
 
     async addTier(eventId, details) {
@@ -268,6 +303,12 @@ export function createSqliteRepository(databasePath) {
       );
       database.prepare('UPDATE bookings SET status = ? WHERE id = ?').run('cancelled', booking.id);
       return cancelledBooking;
+    },
+
+    async listBookingsByUserId(userId) {
+      return database.prepare(
+        'SELECT id, reference, event_id, tier_id, user_id, customer_name, quantity, price_cents, status FROM bookings WHERE user_id = ? ORDER BY id',
+      ).all(userId).map(mapBooking);
     },
 
     async close() {

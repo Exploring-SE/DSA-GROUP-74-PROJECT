@@ -186,3 +186,81 @@ test('SQLite connection adds ownership columns to a legacy database', async () =
   await repository.close();
   rmSync(temporary.directory, { recursive: true, force: true });
 });
+
+test('SQLite isolates bookings by attendee', async () => {
+  const temporary = temporaryDatabasePath();
+  const repository = createSqliteRepository(temporary.path);
+
+  const event = await repository.createEvent({
+    title: 'Attendee Isolation Event',
+    city: 'Lagos',
+    venue: 'Isolation Hall',
+    date: '2026-12-31'
+  });
+  const tier = await repository.addTier(event.id, {
+    name: 'General',
+    priceCents: 2500,
+    capacity: 10
+  });
+  await repository.publishEvent(event.id);
+
+  const firstBooking = await repository.createBooking({
+    eventId: event.id,
+    tierId: tier.id,
+    userId: 'attendee-one',
+    customerName: 'Attendee One',
+    quantity: 1
+  });
+  const secondBooking = await repository.createBooking({
+    eventId: event.id,
+    tierId: tier.id,
+    userId: 'attendee-two',
+    customerName: 'Attendee Two',
+    quantity: 1
+  });
+
+  const firstBookings = await repository.listBookingsByUserId('attendee-one');
+  const secondBookings = await repository.listBookingsByUserId('attendee-two');
+
+  assert.deepEqual(firstBookings.map((booking) => booking.reference), [firstBooking.reference]);
+  assert.deepEqual(secondBookings.map((booking) => booking.reference), [secondBooking.reference]);
+  assert.equal(firstBookings.some((booking) => booking.reference === secondBooking.reference), false);
+  assert.equal(secondBookings.some((booking) => booking.reference === firstBooking.reference), false);
+
+  await repository.close();
+  rmSync(temporary.directory, { recursive: true, force: true });
+});
+
+test('SQLite cancellation restores ticket availability', async () => {
+  const temporary = temporaryDatabasePath();
+  const repository = createSqliteRepository(temporary.path);
+
+  const event = await repository.createEvent({
+    title: 'Cancellation Event',
+    city: 'Lagos',
+    venue: 'Cancellation Hall',
+    date: '2026-12-31'
+  });
+  const tier = await repository.addTier(event.id, {
+    name: 'General',
+    priceCents: 2500,
+    capacity: 10
+  });
+  const booking = await repository.createBooking({
+    eventId: event.id,
+    tierId: tier.id,
+    userId: 'attendee-cancel',
+    customerName: 'Attendee Cancel',
+    quantity: 3
+  });
+
+  assert.equal((await repository.getTier(tier.id)).available, 7);
+  const cancelledBooking = await repository.cancelBooking(booking.id);
+
+  assert.equal(cancelledBooking.status, 'cancelled');
+  assert.equal((await repository.getBookingByReference(booking.reference)).status, 'cancelled');
+  assert.equal((await repository.getTier(tier.id)).available, 10);
+
+  await repository.close();
+  rmSync(temporary.directory, { recursive: true, force: true });
+});
