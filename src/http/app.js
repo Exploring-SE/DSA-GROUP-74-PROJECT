@@ -3,6 +3,11 @@ import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRouter } from './router.js';
+import { createMemoryRepository } from '../repositories/memory.js';
+import { createMockPaymentGateway } from '../lib/mockPaymentGateway.js';
+import { createEventService } from '../services/eventService.js';
+import { createBookingService } from '../services/bookingService.js';
+import { DomainError } from '../domain/errors.js';
 
 const DEFAULT_PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
 const CONTENT_TYPES = {
@@ -25,6 +30,55 @@ function sendJson(response, statusCode, body) {
 
 function sendError(response, statusCode, code, message) {
   sendJson(response, statusCode, { error: { code, message } });
+}
+
+function statusForError(error) {
+  if (error?.code === 'AUTH_REQUIRED') return 401;
+  if (error?.code === 'FORBIDDEN') return 403;
+  if (error?.code === 'NOT_FOUND') return 404;
+  if (error?.code === 'PAYMENT_DECLINED') return 402;
+  if (['INVALID_STATE', 'INVALID_TRANSITION', 'SOLD_OUT'].includes(error?.code)) return 409;
+  if (error?.code === 'VALIDATION') return 400;
+  return 500;
+}
+
+function requireBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new DomainError('Request body must be an object.', 'VALIDATION');
+  }
+  return body;
+}
+
+function requireIdentity(request) {
+  const userId = request.headers['x-user-id'];
+  if (typeof userId !== 'string' || userId.trim() === '') {
+    throw new DomainError('An x-user-id header is required.', 'AUTH_REQUIRED');
+  }
+  return userId;
+}
+
+function parseSearchOptions(searchParams) {
+  const criteria = {};
+  for (const key of ['q', 'city', 'from', 'to']) {
+    if (searchParams.has(key)) criteria[key] = searchParams.get(key);
+  }
+
+  if (searchParams.has('maxPriceCents')) {
+    criteria.maxPriceCents = Number(searchParams.get('maxPriceCents'));
+  }
+
+  if (searchParams.has('onlyAvailable')) {
+    const value = searchParams.get('onlyAvailable');
+    if (value !== 'true' && value !== 'false') {
+      throw new DomainError('onlyAvailable must be true or false.', 'VALIDATION');
+    }
+    criteria.onlyAvailable = value === 'true';
+  }
+
+  return {
+    criteria,
+    sortBy: searchParams.get('sort') ?? 'date',
+  };
 }
 
 async function readJsonBody(request) {
@@ -89,15 +143,72 @@ async function serveStaticFile(response, publicDirectory, requestPath) {
   }
 }
 
-export function createApp({ publicDirectory = DEFAULT_PUBLIC_DIRECTORY } = {}) {
+export function createApp({
+  publicDirectory = DEFAULT_PUBLIC_DIRECTORY,
+  repository,
+  paymentGateway,
+  eventService,
+  bookingService,
+} = {}) {
+  const dataRepository = repository ?? createMemoryRepository();
+  const events = eventService ?? createEventService(dataRepository);
+  const bookings = bookingService ?? createBookingService(
+    dataRepository,
+    paymentGateway ?? createMockPaymentGateway(),
+  );
   const router = createRouter();
   router.register('GET', '/health', () => ({ statusCode: 200, body: { status: 'ok' } }));
+
+  router.register('POST', '/api/events', async ({ request: context }) => {
+    requireIdentity(context.request);
+    return { statusCode: 201, body: await events.createEvent(requireBody(context.body)) };
+  });
+  router.register('POST', '/api/events/:id/tiers', async ({ request: context, params }) => {
+    requireIdentity(context.request);
+    return { statusCode: 201, body: await events.addTier(params.id, requireBody(context.body)) };
+  });
+  router.register('POST', '/api/events/:id/publish', async ({ request: context, params }) => {
+    return {
+      statusCode: 200,
+      body: await events.publishEvent(params.id, requireIdentity(context.request)),
+    };
+  });
+  router.register('POST', '/api/events/:id/unpublish', async ({ request: context, params }) => {
+    return {
+      statusCode: 200,
+      body: await events.unpublishEvent(params.id, requireIdentity(context.request)),
+    };
+  });
+  router.register('GET', '/api/events', async ({ path }) => {
+    const requestUrl = new URL(path, 'http://localhost');
+    const { criteria, sortBy } = parseSearchOptions(requestUrl.searchParams);
+    return { statusCode: 200, body: await events.listEvents(criteria, sortBy) };
+  });
+  router.register('POST', '/api/bookings', async ({ request: context }) => ({
+    statusCode: 201,
+    body: await bookings.createBooking({
+      ...requireBody(context.body),
+      userId: requireIdentity(context.request),
+    }),
+  }));
+  router.register('POST', '/api/bookings/:reference/pay', async ({ request: context, params }) => ({
+    statusCode: 200,
+    body: await bookings.payBooking(
+      params.reference,
+      requireIdentity(context.request),
+      requireBody(context.body),
+    ),
+  }));
+  router.register('POST', '/api/bookings/:reference/cancel', async ({ request: context, params }) => ({
+    statusCode: 200,
+    body: await bookings.cancelBooking(params.reference, requireIdentity(context.request)),
+  }));
 
   return createServer(async (request, response) => {
     try {
       const requestUrl = new URL(request.url ?? '/', 'http://localhost');
       const body = await readJsonBody(request);
-      const routeResponse = router.dispatch(request.method ?? '', requestUrl.pathname, {
+      const routeResponse = await router.dispatch(request.method ?? '', request.url ?? '/', {
         request,
         body,
       });
@@ -119,7 +230,13 @@ export function createApp({ publicDirectory = DEFAULT_PUBLIC_DIRECTORY } = {}) {
         return;
       }
 
-      sendError(response, 500, 'INTERNAL_ERROR', 'An internal server error occurred.');
+      const statusCode = statusForError(error);
+      sendError(
+        response,
+        statusCode,
+        statusCode === 500 ? 'INTERNAL_ERROR' : error.code,
+        statusCode === 500 ? 'An internal server error occurred.' : error.message,
+      );
     }
   });
 }

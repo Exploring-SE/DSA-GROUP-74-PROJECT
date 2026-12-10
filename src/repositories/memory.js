@@ -1,0 +1,70 @@
+import {
+  addTier as addDomainTier,
+  bookTickets,
+  cancelBooking as cancelDomainBooking,
+  createEvent as createDomainEvent,
+  createStore,
+  findBookingByReference,
+  listEventSummaries,
+  publishEvent as publishDomainEvent,
+  unpublishEvent as unpublishDomainEvent,
+} from '../domain/inventory.js';
+import { assertTransition } from '../domain/bookingStateMachine.js';
+import { DomainError } from '../domain/errors.js';
+
+export function createMemoryRepository() {
+  const store = createStore();
+
+  return {
+    async createEvent(details) {
+      return createDomainEvent(store, details);
+    },
+
+    async getEvent(eventId) {
+      return store.events.get(eventId);
+    },
+
+    async addTier(eventId, details) {
+      return addDomainTier(store, eventId, details);
+    },
+
+    async getTier(tierId) {
+      return store.tiers.get(tierId);
+    },
+
+    async publishEvent(eventId) {
+      return publishDomainEvent(store, eventId);
+    },
+
+    async unpublishEvent(eventId) {
+      return unpublishDomainEvent(store, eventId);
+    },
+
+    async listEvents(options) {
+      return listEventSummaries(store, options);
+    },
+
+    async createBooking(details) {
+      return bookTickets(store, details);
+    },
+
+    async getBookingByReference(reference) {
+      return findBookingByReference(store, reference);
+    },
+
+    async updateBookingStatus(reference, nextStatus) {
+      const booking = findBookingByReference(store, reference);
+      if (!booking) {
+        throw new DomainError('Booking was not found.', 'NOT_FOUND');
+      }
+
+      assertTransition(booking.status, nextStatus);
+      booking.status = nextStatus;
+      return booking;
+    },
+
+    async cancelBooking(bookingId) {
+      return cancelDomainBooking(store, bookingId);
+    },
+  };
+}
