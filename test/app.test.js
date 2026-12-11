@@ -73,7 +73,7 @@ test('GET / serves public/index.html', async () => {
 
   assert.equal(result.response.statusCode, 200);
   assert.match(result.response.headers['content-type'], /^text\/html/);
-  assert.match(result.body, /<h1>Event Ticketing<\/h1>/);
+  assert.match(result.body, /<title>Afterglow — Find your next night out<\/title>/);
 });
 
 test('path traversal cannot access a file outside public', async () => {
