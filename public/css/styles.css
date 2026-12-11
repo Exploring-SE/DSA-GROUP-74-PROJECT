@@ -268,3 +268,5 @@ h1 em, h2 em { color: var(--accent); font-style: italic; }
   .payment-form { margin-top: 35px; }
   .tier-form { flex-wrap: wrap; }
 }
+
+.ticket-token { width: 100%; min-height: 4rem; margin-top: .5rem; }

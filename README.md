@@ -60,3 +60,21 @@ Stack
     Database: SQLite
     Tests: Node's built-in test runner
     No outside packages are needed. Check your Node version with node --version.
+
+## Run the capstone locally
+
+Use Node.js 22.13 or newer. The app uses plain JavaScript, HTML and CSS, built-in Node modules, SQLite and the Node test runner. No npm packages are required.
+
+1. Copy the environment template with `Copy-Item .env.example .env`.
+2. Generate two different secrets, one for `AUTH_TOKEN_SECRET` and one for `TICKET_TOKEN_SECRET`. Run `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` separately for each secret and put the results in the private `.env`.
+3. For organizer and staff demo accounts, set `SEED_ORGANIZER_PASSWORD` and `SEED_STAFF_PASSWORD` then run `node --env-file=.env scripts/seed.js`. Use the seed only for a demo database.
+4. Start with `node --env-file=.env src/server.js`. Open `http://localhost:3000`. SQLite creates `data/ticketing.sqlite` and adds missing schema columns during startup.
+5. Run `npm test` or, on Windows PowerShell when script execution is restricted, `npm.cmd test`.
+
+### Build 9
+
+Paid bookings have a private HMAC-signed ticket token in **My tickets**. The supplied checkout is missing the course's `public/js/qr.js`, so the page displays the readable token for staff entry. Only staff can submit tickets at `/checkin.html`. The selected event must match. SQLite records one admission and its timestamp even if two requests arrive together. Stale, forged and duplicate tickets are rejected.
+
+The API uses restrictive security headers and separate login and check-in limits. `PORT` defaults to 3000. `LOGIN_RATE_LIMIT` defaults to 10 attempts per minute and `CHECKIN_RATE_LIMIT` to 120. Limits apply per socket IP and per process. The database location follows the existing repository default. No staff event-assignment records exist in the current schema. The CI workflow runs the built-in test suite on pushes and pull requests.
+
+See the [demo guide](docs/demo-guide.md) and [security checklist](docs/security-checklist.md).

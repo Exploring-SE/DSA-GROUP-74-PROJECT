@@ -3,6 +3,7 @@ import {
   cancelBooking,
   getBookings,
   getEvent,
+  getTicketToken,
   getWaitlistOffers,
 } from '../api.js';
 import { getToken } from '../session.js';
@@ -76,13 +77,36 @@ function cancellationCard(booking, event) {
     cancelButton.after(confirmation);
   });
 
-  return el('article', { className: 'booking-card' }, [
+  const details = [
     el('h3', { text: booking.reference }),
     el('p', { text: `${booking.status} · ${booking.quantity} ticket(s)` }),
     el('p', { text: formatCents(booking.priceCents) }),
-    refundText,
-    cancelButton,
-  ]);
+  ];
+  if (booking.status === 'pending' || booking.status === 'paid') {
+    details.push(refundText, cancelButton);
+  }
+  if (booking.status === 'checked_in' && booking.checkedInAt) {
+    details.push(el('p', { text: `Checked in at ${new Date(booking.checkedInAt).toLocaleString()}` }));
+  }
+  if (booking.status === 'paid') details.push(ticketPanel(booking.reference));
+  return el('article', { className: 'booking-card' }, details);
+}
+
+function ticketPanel(reference) {
+  const panel = el('div');
+  const message = el('p', { text: 'Loading ticket token…' });
+  panel.append(message);
+  getTicketToken(reference).then(({ token }) => {
+    const fallback = el('textarea', { className: 'ticket-token' });
+    fallback.readOnly = true;
+    fallback.value = token;
+    fallback.setAttribute('aria-label', 'Signed ticket token');
+    message.textContent = 'Copy this ticket token for staff check-in.';
+    panel.append(fallback);
+  }).catch(() => {
+    message.textContent = 'Ticket unavailable. Refresh the page to check the booking status.';
+  });
+  return panel;
 }
 
 function renderOffer(offer) {
@@ -153,7 +177,7 @@ async function loadPage() {
     } else {
       const cards = [];
       for (const booking of bookings) {
-        if (booking.status !== 'pending' && booking.status !== 'paid') continue;
+        // Historical bookings remain visible without an admission token.
         let event;
         try {
           event = await getEvent(booking.eventId);
@@ -163,7 +187,7 @@ async function loadPage() {
         cards.push(cancellationCard(booking, event));
       }
       list.replaceChildren(...cards);
-      if (!cards.length) status.textContent = 'You have no active bookings.';
+      status.textContent = '';
     }
 
     const activeOffers = waitlistOffers.filter((offer) =>

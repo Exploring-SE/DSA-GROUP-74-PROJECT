@@ -186,3 +186,9 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **Rules I was unsure about:** None.
 
 
+
+## Build 9
+
+- **What I asked:** Add signed ticket tokens, staff-only atomic check-in, security headers, rate limiting, CI and demonstration tests.
+- **What came back:** The first implementation checked token length inside the verifier, after the existing JSON reader had already buffered the request body. It protected the signature validator but still read an unnecessarily large body into memory.
+- **What was wrong and what changed:** A new HTTP test sent an oversized check-in request and got 400 instead of the intended 413. The JSON reader in `src/http/app.js` now counts bytes while reading, stops buffering above 64 KiB, and returns `BODY_TOO_LARGE`. The test reproduced the first draft's failure and passed after the correction. Review size limits at the boundary before parsing, as well as validating the decoded field.
