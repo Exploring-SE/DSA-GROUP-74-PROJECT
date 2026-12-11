@@ -1,69 +1,93 @@
-import { cloneEvent, mockEvents } from './mockData.js';
+import { clearSession, getToken, setSession } from './session.js';
 
-const events = mockEvents.map(cloneEvent);
-const bookings = new Map();
-const attendeeId = 'mock-attendee';
+const FALLBACK_IMAGES = [
+  'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80',
+];
 
-function wait(value) { return new Promise((resolve) => setTimeout(() => resolve(value), 120)); }
-function totalAvailable(event) { return event.tiers.reduce((sum, tier) => sum + tier.available, 0); }
-function startingPrice(event) { return event.tiers.length ? Math.min(...event.tiers.map((tier) => tier.priceCents)) : null; }
-function matchesDate(event, from, to) {
-  const time = new Date(event.date).getTime();
-  if (from && time < new Date(from + 'T00:00:00').getTime()) return false;
-  if (to) {
-    const exclusiveEnd = new Date(to + 'T00:00:00');
-    exclusiveEnd.setDate(exclusiveEnd.getDate() + 1);
-    if (time >= exclusiveEnd.getTime()) return false;
+function apiError(body, status) {
+  const error = new Error(body?.error?.message ?? `Request failed with status ${status}.`);
+  error.code = body?.error?.code ?? 'REQUEST_FAILED';
+  error.status = status;
+  return error;
+}
+
+async function request(path, options = {}) {
+  const headers = new Headers(options.headers ?? {});
+  if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+  const token = getToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(path, { ...options, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) });
+  const body = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    if (response.status === 401) clearSession();
+    throw apiError(body, response.status);
   }
-  return true;
+  return body;
+}
+
+function normalizeEvent(event, index = 0) {
+  const tiers = (event.tiers ?? []).map((tier) => ({ ...tier }));
+  const available = tiers.reduce((sum, tier) => sum + (tier.available ?? 0), 0);
+  const startingPriceCents = tiers.length ? Math.min(...tiers.map((tier) => tier.priceCents)) : null;
+  return {
+    ...event,
+    tiers,
+    available,
+    startingPriceCents,
+    category: event.category ?? 'Live event',
+    description: event.description ?? 'A considered night out, ready when you are.',
+    imageUrl: event.imageUrl ?? FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
+  };
 }
 
 export async function listEvents(options = {}) {
-  const { q = '', city = '', maxPriceCents, from = '', to = '', onlyAvailable = false, sort = 'date' } = options;
-  const query = q.trim().toLowerCase();
-  const maxPrice = maxPriceCents === '' || maxPriceCents === undefined ? undefined : Number(maxPriceCents);
-  const result = events.filter((event) => event.published)
-    .filter((event) => !query || (event.title + ' ' + event.venue + ' ' + event.city + ' ' + event.category).toLowerCase().includes(query))
-    .filter((event) => !city || event.city.toLowerCase() === city.toLowerCase())
-    .filter((event) => maxPrice === undefined || (startingPrice(event) !== null && startingPrice(event) <= maxPrice))
-    .filter((event) => matchesDate(event, from, to))
-    .filter((event) => !onlyAvailable || totalAvailable(event) > 0)
-    .map((event) => ({ ...cloneEvent(event), available: totalAvailable(event), startingPriceCents: startingPrice(event) }));
-  result.sort((left, right) => {
-    if (sort === 'price') return (left.startingPriceCents ?? Number.POSITIVE_INFINITY) - (right.startingPriceCents ?? Number.POSITIVE_INFINITY);
-    if (sort === 'availability') return right.available - left.available;
-    return new Date(left.date) - new Date(right.date) || left.title.localeCompare(right.title);
-  });
-  return wait(result);
-}
-
-export async function getEvent(eventId) { return wait(cloneEvent(events.find((event) => event.id === eventId))); }
-
-export async function createBooking({ eventId, tierId, customerName = 'Guest', quantity = 1, userId = attendeeId }) {
-  const event = events.find((candidate) => candidate.id === eventId);
-  const tier = event?.tiers.find((candidate) => candidate.id === tierId);
-  if (!event || !tier) throw new Error('This ticket tier could not be found.');
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10) throw new Error('Choose between 1 and 10 tickets.');
-  if (quantity > tier.available) throw new Error('There are not enough tickets available.');
-  tier.available -= quantity;
-  const booking = { id: 'mock-booking-' + Date.now() + '-' + Math.random().toString(16).slice(2), reference: 'AF-' + Math.random().toString(36).slice(2, 8).toUpperCase(), eventId, tierId, userId, customerName, quantity, priceCents: tier.priceCents * quantity, status: 'pending' };
-  bookings.set(booking.reference, booking);
-  return wait({ ...booking });
-}
-
-export async function pay(reference, { token } = {}) {
-  const booking = bookings.get(reference);
-  if (!booking) throw new Error('Booking not found.');
-  if (booking.status === 'paid') {
-    const error = new Error('This booking has already been paid.');
-    error.code = 'ALREADY_PAID';
-    throw error;
+  const params = new URLSearchParams();
+  for (const key of ['q', 'city', 'maxPriceCents', 'from', 'to', 'sort']) {
+    if (options[key] !== undefined && options[key] !== '') params.set(key, options[key]);
   }
-  if (token !== 'tok_success') {
-    const error = new Error('Payment was declined. Try the mock success token to continue.');
-    error.code = 'PAYMENT_DECLINED';
-    throw error;
-  }
-  booking.status = 'paid';
-  return wait({ ...booking });
+  if (options.onlyAvailable) params.set('onlyAvailable', 'true');
+  const events = await request(`/api/events?${params}`);
+  return events.map(normalizeEvent);
 }
+
+export async function getEvent(eventId) {
+  const event = await request(`/api/events/${encodeURIComponent(eventId)}`);
+  return normalizeEvent(event);
+}
+
+export async function createBooking(details) {
+  return request('/api/bookings', { method: 'POST', body: details });
+}
+
+export async function pay(reference, payment = {}) {
+  return request(`/api/bookings/${encodeURIComponent(reference)}/pay`, { method: 'POST', body: payment });
+}
+
+export async function cancelBooking(reference) {
+  return request(`/api/bookings/${encodeURIComponent(reference)}/cancel`, { method: 'POST' });
+}
+
+export async function getBookings() {
+  return request('/api/bookings');
+}
+
+export async function signup(credentials) {
+  const result = await request('/api/auth/signup', { method: 'POST', body: credentials });
+  setSession(result.token, result.user);
+  return result;
+}
+
+export async function login(credentials) {
+  const result = await request('/api/auth/login', { method: 'POST', body: credentials });
+  setSession(result.token, result.user);
+  return result;
+}
+
+export function logout() { clearSession(); }
+export async function me() { return request('/api/auth/me'); }
+export async function createEvent(details) { return request('/api/events', { method: 'POST', body: details }); }
+export async function addTier(eventId, details) { return request(`/api/events/${encodeURIComponent(eventId)}/tiers`, { method: 'POST', body: details }); }
+export async function publishEvent(eventId) { return request(`/api/events/${encodeURIComponent(eventId)}/publish`, { method: 'POST' }); }
+export async function unpublishEvent(eventId) { return request(`/api/events/${encodeURIComponent(eventId)}/unpublish`, { method: 'POST' }); }

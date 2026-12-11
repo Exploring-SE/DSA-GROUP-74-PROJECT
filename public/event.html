@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/css/styles.css">
   </head>
   <body class="event-page">
-    <header class="site-header shell"><a class="brand" href="/" aria-label="Afterglow home"><span class="brand-mark" aria-hidden="true">✦</span><span>afterglow</span></a><a class="back-link" href="/">← Back to discovery</a><span class="header-note">Your night starts here.</span></header>
+    <header class="site-header shell"><a class="brand" href="/" aria-label="Afterglow home"><span class="brand-mark" aria-hidden="true">✦</span><span>afterglow</span></a><nav class="site-nav" data-site-nav aria-label="Main navigation"></nav><div class="site-account" data-site-account></div></header>
     <main class="shell event-main">
       <div class="page-status" id="page-status" role="status" aria-live="polite"></div>
       <section id="event-content" hidden>
@@ -21,6 +21,7 @@
       <section class="checkout-panel" id="checkout-panel" hidden aria-labelledby="checkout-title"><div class="checkout-heading"><p class="eyebrow">Almost there</p><h2 id="checkout-title">Your night, held for you.</h2><p>Complete your mock payment before the hold expires.</p></div><div class="hold-timer" aria-live="polite"><span class="timer-dot" aria-hidden="true"></span><span>Seats held for</span><strong id="countdown">10:00</strong></div><div class="checkout-grid"><div class="order-summary" id="order-summary"></div><form class="payment-form" id="payment-form"><label>Mock payment token<input id="payment-token" name="token" value="tok_success" required autocomplete="off"></label><p class="form-note">Use <code>tok_success</code> to confirm or <code>tok_declined</code> to test a retry.</p><button class="button button-accent" type="submit" id="pay-button">Confirm payment <span aria-hidden="true">↗</span></button><p class="payment-message" id="payment-message" role="alert" hidden></p></form></div></section>
       <section class="confirmation" id="confirmation" hidden aria-live="polite"><div class="confirmation-mark" aria-hidden="true">✓</div><p class="eyebrow">You are going</p><h2>Consider it a plan.</h2><p>Your booking is confirmed. Keep this reference somewhere handy.</p><div class="reference-card"><span>Booking reference</span><strong id="booking-reference"></strong></div><a class="button button-dark" href="/">Discover another night <span aria-hidden="true">↗</span></a></section>
     </main>
+    <script type="module" src="/js/navigation.js"></script>
     <script type="module" src="/js/pages/event.js"></script>
   </body>
 </html>

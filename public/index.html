@@ -10,12 +10,12 @@
   <body class="home-page">
     <header class="site-header shell">
       <a class="brand" href="/" aria-label="Afterglow home"><span class="brand-mark" aria-hidden="true">✦</span><span>afterglow</span></a>
-      <nav class="site-nav" aria-label="Main navigation"><a href="#discover">Discover</a><a href="#how-it-works">How it works</a></nav>
-      <span class="header-note">Good plans, made easy.</span>
+      <nav class="site-nav" data-site-nav aria-label="Main navigation"></nav>
+      <div class="site-account" data-site-account></div>
     </header>
     <main>
       <section class="home-hero shell" aria-labelledby="hero-title">
-        <div class="hero-copy"><p class="eyebrow">Curated for the curious</p><h1 id="hero-title">Make a night<br><em>of it.</em></h1><p class="hero-intro">Find the rooms, rhythms and ideas worth leaving the house for. Your next favourite memory starts here.</p><a class="text-link" href="#discover">Explore the programme <span aria-hidden="true">↘</span></a></div>
+        <div class="hero-copy"><p class="eyebrow">Curated for the curious</p><h1 id="hero-title">Make a night<br><em>of it.</em></h1><p class="hero-intro">Find the rooms, rhythms and ideas worth leaving the house for. Your next favourite memory starts here.</p><a class="text-link" href="/" data-scroll-target="discover">Explore the programme <span aria-hidden="true">↘</span></a></div>
         <div class="hero-art" aria-label="A crowd enjoying a live event" role="img"><div class="hero-art-note">01 / <span>Tonight's energy</span></div><div class="hero-art-caption"><strong>Leave room<br>for wonder.</strong><span>Events with a point of view.</span></div></div>
       </section>
       <section class="discover-section shell" id="discover" aria-labelledby="discover-title">
@@ -39,6 +39,7 @@
       </section>
     </main>
     <footer class="site-footer shell"><span>afterglow © 2026</span><span>Made for nights worth remembering.</span></footer>
+    <script type="module" src="/js/navigation.js"></script>
     <script type="module" src="/js/pages/home.js"></script>
   </body>
 </html>

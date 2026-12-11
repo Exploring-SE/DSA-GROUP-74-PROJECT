@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { request } from 'node:http';
 import { createApp } from '../src/http/app.js';
+import { signToken } from '../src/lib/token.js';
+
+process.env.AUTH_TOKEN_SECRET = 'build-7-test-secret';
 
 let server;
 let port;
@@ -39,6 +42,10 @@ function makeRequest(method, path, body, headers = {}) {
   });
 }
 
+function authHeaders(userId, role) {
+  return { Authorization: `Bearer ${signToken({ userId, role })}` };
+}
+
 async function createEventAndTier({ userId = 'organizer-1', details = {}, publish = true } = {}) {
   const eventResponse = await makeRequest('POST', '/api/events', {
     title: 'Build 4 Concert',
@@ -46,7 +53,7 @@ async function createEventAndTier({ userId = 'organizer-1', details = {}, publis
     venue: 'Civic Center',
     date: '2026-12-20',
     ...details,
-  }, { 'x-user-id': userId });
+  }, authHeaders(userId, 'organizer'));
   assert.equal(eventResponse.statusCode, 201);
 
   const event = eventResponse.body;
@@ -54,7 +61,7 @@ async function createEventAndTier({ userId = 'organizer-1', details = {}, publis
     name: 'General',
     priceCents: 5000,
     capacity: 10,
-  }, { 'x-user-id': userId });
+  }, authHeaders(userId, 'organizer'));
   assert.equal(tierResponse.statusCode, 201);
 
   if (publish) {
@@ -62,7 +69,7 @@ async function createEventAndTier({ userId = 'organizer-1', details = {}, publis
       'POST',
       `/api/events/${event.id}/publish`,
       undefined,
-      { 'x-user-id': userId },
+      authHeaders(userId, 'organizer'),
     );
     assert.equal(publishResponse.statusCode, 200);
   }
@@ -76,7 +83,7 @@ async function createBooking({ userId = 'attendee-1', eventId, tierId, quantity 
     tierId,
     customerName: userId,
     quantity,
-  }, { 'x-user-id': userId });
+  }, authHeaders(userId, 'attendee'));
   assert.equal(response.statusCode, 201);
   return response.body;
 }
@@ -95,14 +102,14 @@ test('creates events and tiers through the API', async () => {
   assert.equal(tier.eventId, event.id);
 });
 
-test('uses x-user-id for event ownership instead of a body organizerId', async () => {
+test('uses the bearer identity for event ownership instead of a body organizerId', async () => {
   const response = await makeRequest('POST', '/api/events', {
     title: 'Authenticated Organizer Event',
     city: 'Lagos',
     venue: 'Civic Center',
     date: '2026-12-20',
     organizerId: 'untrusted-body-user',
-  }, { 'x-user-id': 'authenticated-organizer' });
+  }, authHeaders('authenticated-organizer', 'organizer'));
 
   assert.equal(response.statusCode, 201);
   assert.equal(response.body.organizerId, 'authenticated-organizer');
@@ -124,7 +131,7 @@ test('publishes, unpublishes, and lists only published events', async () => {
     'POST',
     `/api/events/${published.event.id}/unpublish`,
     undefined,
-    { 'x-user-id': 'organizer-1' },
+    authHeaders('organizer-1', 'organizer'),
   );
   assert.equal(response.statusCode, 200);
 
@@ -167,7 +174,7 @@ test('rejects booking an unpublished event', async () => {
     tierId: tier.id,
     customerName: 'attendee-1',
     quantity: 1,
-  }, { 'x-user-id': 'attendee-1' });
+  }, authHeaders('attendee-1', 'attendee'));
 
   assertErrorResponse(response, 409, 'INVALID_STATE');
 });
@@ -177,7 +184,7 @@ test('pays for a booking successfully', async () => {
   const booking = await createBooking({ eventId: event.id, tierId: tier.id });
   const response = await makeRequest('POST', `/api/bookings/${booking.reference}/pay`, {
     token: 'tok_success',
-  }, { 'x-user-id': 'attendee-1' });
+  }, authHeaders('attendee-1', 'attendee'));
 
   assert.equal(response.statusCode, 200);
   assert.equal(response.body.status, 'paid');
@@ -188,13 +195,13 @@ test('declined payment leaves a booking pending and permits retry', async () => 
   const booking = await createBooking({ eventId: event.id, tierId: tier.id });
   let response = await makeRequest('POST', `/api/bookings/${booking.reference}/pay`, {
     token: 'tok_declined',
-  }, { 'x-user-id': 'attendee-1' });
+  }, authHeaders('attendee-1', 'attendee'));
 
   assertErrorResponse(response, 402, 'PAYMENT_DECLINED');
 
   response = await makeRequest('POST', `/api/bookings/${booking.reference}/pay`, {
     token: 'tok_success',
-  }, { 'x-user-id': 'attendee-1' });
+  }, authHeaders('attendee-1', 'attendee'));
   assert.equal(response.statusCode, 200);
   assert.equal(response.body.status, 'paid');
 });
@@ -206,21 +213,21 @@ test('cancelled and already-paid bookings cannot be paid again', async () => {
     'POST',
     `/api/bookings/${cancelledBooking.reference}/cancel`,
     undefined,
-    { 'x-user-id': 'attendee-1' },
+    authHeaders('attendee-1', 'attendee'),
   );
 
   let response = await makeRequest('POST', `/api/bookings/${cancelledBooking.reference}/pay`, {
     token: 'tok_success',
-  }, { 'x-user-id': 'attendee-1' });
+  }, authHeaders('attendee-1', 'attendee'));
   assertErrorResponse(response, 409, 'INVALID_TRANSITION');
 
   const paidBooking = await createBooking({ eventId: event.id, tierId: tier.id });
   await makeRequest('POST', `/api/bookings/${paidBooking.reference}/pay`, {
     token: 'tok_success',
-  }, { 'x-user-id': 'attendee-1' });
+  }, authHeaders('attendee-1', 'attendee'));
   response = await makeRequest('POST', `/api/bookings/${paidBooking.reference}/pay`, {
     token: 'tok_success',
-  }, { 'x-user-id': 'attendee-1' });
+  }, authHeaders('attendee-1', 'attendee'));
   assertErrorResponse(response, 409, 'INVALID_TRANSITION');
 });
 
@@ -230,14 +237,14 @@ test('a user cannot pay for or cancel another user booking', async () => {
 
   let response = await makeRequest('POST', `/api/bookings/${booking.reference}/pay`, {
     token: 'tok_success',
-  }, { 'x-user-id': 'other-user' });
+  }, authHeaders('other-user', 'attendee'));
   assertErrorResponse(response, 403, 'FORBIDDEN');
 
   response = await makeRequest(
     'POST',
     `/api/bookings/${booking.reference}/cancel`,
     undefined,
-    { 'x-user-id': 'other-user' },
+    authHeaders('other-user', 'attendee'),
   );
   assertErrorResponse(response, 403, 'FORBIDDEN');
 });
@@ -247,13 +254,13 @@ test('paid bookings cannot be cancelled', async () => {
   const booking = await createBooking({ eventId: event.id, tierId: tier.id });
   await makeRequest('POST', `/api/bookings/${booking.reference}/pay`, {
     token: 'tok_success',
-  }, { 'x-user-id': 'attendee-1' });
+  }, authHeaders('attendee-1', 'attendee'));
 
   const response = await makeRequest(
     'POST',
     `/api/bookings/${booking.reference}/cancel`,
     undefined,
-    { 'x-user-id': 'attendee-1' },
+    authHeaders('attendee-1', 'attendee'),
   );
   assertErrorResponse(response, 409, 'INVALID_TRANSITION');
 });
@@ -265,7 +272,7 @@ test('pending bookings can be cancelled', async () => {
     'POST',
     `/api/bookings/${booking.reference}/cancel`,
     undefined,
-    { 'x-user-id': 'attendee-1' },
+    authHeaders('attendee-1', 'attendee'),
   );
 
   assert.equal(response.statusCode, 200);
@@ -276,13 +283,47 @@ test('rejects missing identity and invalid input with consistent errors', async 
   let response = await makeRequest('POST', '/api/events', {
     title: 'No Identity Event',
   });
-  assertErrorResponse(response, 401, 'AUTH_REQUIRED');
+  assertErrorResponse(response, 401, 'UNAUTHENTICATED');
 
   response = await makeRequest('POST', '/api/events', {
     title: 'Invalid Event',
     city: 'Lagos',
     venue: 'Civic Center',
     date: 'not-a-date',
-  }, { 'x-user-id': 'organizer-1' });
+  }, authHeaders('organizer-1', 'organizer'));
   assertErrorResponse(response, 400, 'VALIDATION');
+});
+
+test('signup returns a safe attendee account and /me uses the bearer token', async () => {
+  const response = await makeRequest('POST', '/api/auth/signup', {
+    email: 'build7-api@example.com',
+    password: 'password-123',
+  });
+  assert.equal(response.statusCode, 201);
+  assert.equal(response.body.user.role, 'attendee');
+  assert.equal(Object.hasOwn(response.body.user, 'passwordHash'), false);
+  const me = await makeRequest('GET', '/api/auth/me', undefined, {
+    Authorization: `Bearer ${response.body.token}`,
+  });
+  assert.deepEqual(me.body, response.body.user);
+});
+
+test('roles and ownership are enforced for organizer operations and booking lists', async () => {
+  const { event, tier } = await createEventAndTier({ userId: 'owner-organizer' });
+  let response = await makeRequest('POST', `/api/events/${event.id}/tiers`, {
+    name: 'Other', priceCents: 6000, capacity: 2,
+  }, authHeaders('other-organizer', 'organizer'));
+  assertErrorResponse(response, 403, 'FORBIDDEN');
+
+  response = await makeRequest('POST', '/api/events', {
+    title: 'Attendee Cannot Organize', city: 'Lagos', venue: 'Hall', date: '2026-12-30',
+  }, authHeaders('attendee-role', 'attendee'));
+  assertErrorResponse(response, 403, 'FORBIDDEN');
+
+  await createBooking({ userId: 'attendee-a', eventId: event.id, tierId: tier.id });
+  await createBooking({ userId: 'attendee-b', eventId: event.id, tierId: tier.id });
+  response = await makeRequest('GET', '/api/bookings', undefined, authHeaders('attendee-a', 'attendee'));
+  assert.equal(response.statusCode, 200);
+  assert.ok(response.body.length >= 1);
+  assert.equal(response.body.every((booking) => booking.userId === 'attendee-a'), true);
 });

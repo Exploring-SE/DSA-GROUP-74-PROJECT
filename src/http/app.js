@@ -7,6 +7,9 @@ import { createMemoryRepository } from '../repositories/memory.js';
 import { createMockPaymentGateway } from '../lib/mockPaymentGateway.js';
 import { createEventService } from '../services/eventService.js';
 import { createBookingService } from '../services/bookingService.js';
+import { createAuthService } from '../services/authService.js';
+import { requireRole } from './guards.js';
+import { registerAuthRoutes } from '../routes/auth.js';
 import { DomainError } from '../domain/errors.js';
 
 const DEFAULT_PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
@@ -33,10 +36,11 @@ function sendError(response, statusCode, code, message) {
 }
 
 function statusForError(error) {
-  if (error?.code === 'AUTH_REQUIRED') return 401;
+  if (['AUTH_REQUIRED', 'UNAUTHENTICATED', 'INVALID_CREDENTIALS'].includes(error?.code)) return 401;
   if (error?.code === 'FORBIDDEN') return 403;
   if (error?.code === 'NOT_FOUND') return 404;
   if (error?.code === 'PAYMENT_DECLINED') return 402;
+  if (error?.code === 'EMAIL_TAKEN') return 409;
   if (['INVALID_STATE', 'INVALID_TRANSITION', 'SOLD_OUT'].includes(error?.code)) return 409;
   if (error?.code === 'VALIDATION') return 400;
   return 500;
@@ -47,14 +51,6 @@ function requireBody(body) {
     throw new DomainError('Request body must be an object.', 'VALIDATION');
   }
   return body;
-}
-
-function requireIdentity(request) {
-  const userId = request.headers['x-user-id'];
-  if (typeof userId !== 'string' || userId.trim() === '') {
-    throw new DomainError('An x-user-id header is required.', 'AUTH_REQUIRED');
-  }
-  return userId;
 }
 
 function parseSearchOptions(searchParams) {
@@ -149,6 +145,7 @@ export function createApp({
   paymentGateway,
   eventService,
   bookingService,
+  authService,
 } = {}) {
   const dataRepository = repository ?? createMemoryRepository();
   const events = eventService ?? createEventService(dataRepository);
@@ -156,7 +153,9 @@ export function createApp({
     dataRepository,
     paymentGateway ?? createMockPaymentGateway(),
   );
+  const auth = authService ?? createAuthService(dataRepository);
   const router = createRouter();
+  registerAuthRoutes(router, auth);
   router.register('GET', '/health', () => ({ statusCode: 200, body: { status: 'ok' } }));
 
   router.register('POST', '/api/events', async ({ request: context }) => {
@@ -164,26 +163,30 @@ export function createApp({
       statusCode: 201,
       body: await events.createEvent(
         requireBody(context.body),
-        requireIdentity(context.request),
+        requireRole(context.request, 'organizer').userId,
       ),
     };
   });
   router.register('POST', '/api/events/:id/tiers', async ({ request: context, params }) => {
-    requireIdentity(context.request);
-    return { statusCode: 201, body: await events.addTier(params.id, requireBody(context.body)) };
+    const user = requireRole(context.request, 'organizer');
+    return { statusCode: 201, body: await events.addTier(params.id, requireBody(context.body), user.userId) };
   });
   router.register('POST', '/api/events/:id/publish', async ({ request: context, params }) => {
     return {
       statusCode: 200,
-      body: await events.publishEvent(params.id, requireIdentity(context.request)),
+      body: await events.publishEvent(params.id, requireRole(context.request, 'organizer').userId),
     };
   });
   router.register('POST', '/api/events/:id/unpublish', async ({ request: context, params }) => {
     return {
       statusCode: 200,
-      body: await events.unpublishEvent(params.id, requireIdentity(context.request)),
+      body: await events.unpublishEvent(params.id, requireRole(context.request, 'organizer').userId),
     };
   });
+  router.register('GET', '/api/events/:id', async ({ params }) => ({
+  statusCode: 200,
+  body: await events.getEvent(params.id),
+  }));
   router.register('GET', '/api/events', async ({ path }) => {
     const requestUrl = new URL(path, 'http://localhost');
     const { criteria, sortBy } = parseSearchOptions(requestUrl.searchParams);
@@ -193,20 +196,24 @@ export function createApp({
     statusCode: 201,
     body: await bookings.createBooking({
       ...requireBody(context.body),
-      userId: requireIdentity(context.request),
+      userId: requireRole(context.request, 'attendee').userId,
     }),
+  }));
+  router.register('GET', '/api/bookings', async ({ request: context }) => ({
+    statusCode: 200,
+    body: await bookings.listBookings(requireRole(context.request, 'attendee').userId),
   }));
   router.register('POST', '/api/bookings/:reference/pay', async ({ request: context, params }) => ({
     statusCode: 200,
     body: await bookings.payBooking(
       params.reference,
-      requireIdentity(context.request),
+      requireRole(context.request, 'attendee').userId,
       requireBody(context.body),
     ),
   }));
   router.register('POST', '/api/bookings/:reference/cancel', async ({ request: context, params }) => ({
     statusCode: 200,
-    body: await bookings.cancelBooking(params.reference, requireIdentity(context.request)),
+    body: await bookings.cancelBooking(params.reference, requireRole(context.request, 'attendee').userId),
   }));
 
   return createServer(async (request, response) => {
