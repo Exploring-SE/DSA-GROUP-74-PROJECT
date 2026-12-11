@@ -101,8 +101,18 @@ function ticketPanel(reference) {
     fallback.readOnly = true;
     fallback.value = token;
     fallback.setAttribute('aria-label', 'Signed ticket token');
-    message.textContent = 'Copy this ticket token for staff check-in.';
     panel.append(fallback);
+    const qr = el('div', { className: 'ticket-qr', role: 'img', 'aria-label': 'Ticket QR code' });
+    try {
+      // The vendored SVG renderer reuses an internal ID. Each ticket gets its own scope.
+      const host = el('div');
+      qr.attachShadow({ mode: 'open' }).append(host);
+      new globalThis.QRCode(host, { text: token, useSVG: true });
+      panel.insertBefore(qr, fallback);
+      message.textContent = 'Show the QR code or copy the token for staff check-in.';
+    } catch {
+      message.textContent = 'QR code unavailable. Copy the token for staff check-in.';
+    }
   }).catch(() => {
     message.textContent = 'Ticket unavailable. Refresh the page to check the booking status.';
   });

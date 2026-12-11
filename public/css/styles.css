@@ -270,3 +270,10 @@ h1 em, h2 em { color: var(--accent); font-style: italic; }
 }
 
 .ticket-token { width: 100%; min-height: 4rem; margin-top: .5rem; }
+.ticket-qr {
+  box-sizing: border-box;
+  width: min(100%, 17rem);
+  aspect-ratio: 1;
+  padding: 1.5rem;
+  background: #fff;
+}

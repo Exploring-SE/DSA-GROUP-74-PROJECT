@@ -192,3 +192,9 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What I asked:** Add signed ticket tokens, staff-only atomic check-in, security headers, rate limiting, CI and demonstration tests.
 - **What came back:** The first implementation checked token length inside the verifier, after the existing JSON reader had already buffered the request body. It protected the signature validator but still read an unnecessarily large body into memory.
 - **What was wrong and what changed:** A new HTTP test sent an oversized check-in request and got 400 instead of the intended 413. The JSON reader in `src/http/app.js` now counts bytes while reading, stops buffering above 64 KiB, and returns `BODY_TOO_LARGE`. The test reproduced the first draft's failure and passed after the correction. Review size limits at the boundary before parsing, as well as validating the decoded field.
+
+### Build 9 QR replacement
+
+- **What I asked:** Locate the original course QR encoder or vendor standalone QRCode.js and verify the browser output.
+- **What came back:** The course instructions referenced the path, but the checkout, Git history and available course files lacked the encoder. The approved fallback is the unchanged official source at commit `04f46c6a0708418cb7b96fc563eacae0fbf77674`, with its MIT license alongside it.
+- **What review found:** The upstream canvas path probes a data URL and the SVG path reuses an internal ID. The integration uses the upstream SVG option in a separate shadow root per ticket. Chrome rendered two simultaneous paid tickets without CSP violations. An independent decoder matched each image to the exact token, and a decoded token passed the staff check-in API once.

@@ -22,7 +22,7 @@ npm.cmd test
 
 1. At `http://localhost:3000/login.html`, log in as the seeded `organizer@example.com`. Open Organizer dashboard. Create an event with a future date, add a tier, and click **Publish event**. Repeat with a different title for the wrong-event test.
 2. Log out and sign up as an attendee. Open the published event, choose tickets, and confirm payment with mock token `tok_success`. The checkout moves no money.
-3. Open **My tickets**. Copy the signed token from the paid booking. The current checkout lacks the course-provided `public/js/qr.js`, so display and scan the readable token workflow. QR image generation and QR scanning still require the course encoder.
+3. Open **My tickets**. Show the QR code on the paid booking. Scan it using a keyboard-input QR scanner or copy the readable token. The application does not require a browser camera.
 4. Log out and log in as `staff@example.com`. Open **Check-in**. Choose the other event and submit the token to show **wrong event**. Select the correct event, edit one token character, and submit to show **invalid**.
 5. Submit the original token and show the admission time. Submit it again to show **duplicate** with the original time. Open check-in while logged in as the attendee to show the staff-only screen. The test suite also verifies the HTTP 403.
 6. For cancellation, pay for a separate booking, save its token, and cancel it in **My tickets**. Its old token must be rejected by staff.

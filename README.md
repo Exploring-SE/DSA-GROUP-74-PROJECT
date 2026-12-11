@@ -73,8 +73,12 @@ Use Node.js 22.13 or newer. The app uses plain JavaScript, HTML and CSS, built-i
 
 ### Build 9
 
-Paid bookings have a private HMAC-signed ticket token in **My tickets**. The supplied checkout is missing the course's `public/js/qr.js`, so the page displays the readable token for staff entry. Only staff can submit tickets at `/checkin.html`. The selected event must match. SQLite records one admission and its timestamp even if two requests arrive together. Stale, forged and duplicate tickets are rejected.
+Paid bookings display their private HMAC-signed QR code and a readable token in **My tickets**. A compatible scanner can enter the decoded token on the staff check-in page. Only staff can submit tickets at `/checkin.html`. The selected event must match. SQLite records one admission and its timestamp even if two requests arrive together. Stale, forged and duplicate tickets are rejected.
 
 The API uses restrictive security headers and separate login and check-in limits. `PORT` defaults to 3000. `LOGIN_RATE_LIMIT` defaults to 10 attempts per minute and `CHECKIN_RATE_LIMIT` to 120. Limits apply per socket IP and per process. The database location follows the existing repository default. No staff event-assignment records exist in the current schema. The CI workflow runs the built-in test suite on pushes and pull requests.
 
 See the [demo guide](docs/demo-guide.md) and [security checklist](docs/security-checklist.md).
+
+### QR encoder
+
+The course file was absent from the checkout, available course files, and Git history. The project vendors the unmodified standalone `qrcode.js` from QRCode.js 0.0.1 at commit `04f46c6a0708418cb7b96fc563eacae0fbf77674`. It loads locally as `public/js/qr.js`. Its SVG output works with the existing CSP and each ticket has a separate DOM scope for the encoder's internal SVG IDs. The browser needs no CDN or npm package. [Pinned upstream source](https://github.com/davidshimjs/qrcodejs/blob/04f46c6a0708418cb7b96fc563eacae0fbf77674/qrcode.js) ? [MIT license](public/js/qr.LICENSE.txt)
