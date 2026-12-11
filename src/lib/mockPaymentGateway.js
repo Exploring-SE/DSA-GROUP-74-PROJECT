@@ -1,7 +1,7 @@
 import { DomainError } from '../domain/errors.js';
 
 export function createMockPaymentGateway() {
-  return {
+  const gateway = {
     async processPayment(payment = {}) {
       const { token, amountCents } = payment ?? {};
       if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
@@ -14,5 +14,17 @@ export function createMockPaymentGateway() {
 
       return { status: 'declined', code: 'PAYMENT_DECLINED' };
     },
+
+    async processRefund(refund = {}) {
+      const { amountCents } = refund ?? {};
+      if (!Number.isSafeInteger(amountCents) || amountCents < 0) {
+        throw new DomainError('Refund amount must be a nonnegative whole number of cents.', 'VALIDATION');
+      }
+      return { status: 'success', amountCents };
+    },
   };
+
+  gateway.refund = gateway.processRefund;
+  gateway.refundPayment = gateway.processRefund;
+  return gateway;
 }

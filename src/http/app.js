@@ -8,6 +8,8 @@ import { createMockPaymentGateway } from '../lib/mockPaymentGateway.js';
 import { createEventService } from '../services/eventService.js';
 import { createBookingService } from '../services/bookingService.js';
 import { createAuthService } from '../services/authService.js';
+import { createWaitlistService } from '../services/waitlistService.js';
+import { createSeatService } from '../services/seatService.js';
 import { requireRole } from './guards.js';
 import { registerAuthRoutes } from '../routes/auth.js';
 import { DomainError } from '../domain/errors.js';
@@ -41,7 +43,7 @@ function statusForError(error) {
   if (error?.code === 'NOT_FOUND') return 404;
   if (error?.code === 'PAYMENT_DECLINED') return 402;
   if (error?.code === 'EMAIL_TAKEN') return 409;
-  if (['INVALID_STATE', 'INVALID_TRANSITION', 'SOLD_OUT'].includes(error?.code)) return 409;
+  if (['INVALID_STATE', 'INVALID_TRANSITION', 'SOLD_OUT', 'ALREADY_CANCELLED', 'NOT_SOLD_OUT', 'ALREADY_ON_WAITLIST', 'OFFER_EXPIRED'].includes(error?.code)) return 409;
   if (error?.code === 'VALIDATION') return 400;
   return 500;
 }
@@ -146,6 +148,8 @@ export function createApp({
   eventService,
   bookingService,
   authService,
+  waitlistService,
+  seatService,
 } = {}) {
   const dataRepository = repository ?? createMemoryRepository();
   const events = eventService ?? createEventService(dataRepository);
@@ -154,6 +158,8 @@ export function createApp({
     paymentGateway ?? createMockPaymentGateway(),
   );
   const auth = authService ?? createAuthService(dataRepository);
+  const waitlists = waitlistService ?? createWaitlistService(dataRepository);
+  const seats = seatService ?? createSeatService(dataRepository);
   const router = createRouter();
   registerAuthRoutes(router, auth);
   router.register('GET', '/health', () => ({ statusCode: 200, body: { status: 'ok' } }));
@@ -214,6 +220,43 @@ export function createApp({
   router.register('POST', '/api/bookings/:reference/cancel', async ({ request: context, params }) => ({
     statusCode: 200,
     body: await bookings.cancelBooking(params.reference, requireRole(context.request, 'attendee').userId),
+  }));
+  router.register('POST', '/api/waitlist', async ({ request: context }) => ({
+    statusCode: 201,
+    body: await waitlists.joinWaitlist({
+      ...requireBody(context.body),
+      userId: requireRole(context.request, 'attendee').userId,
+    }),
+  }));
+  router.register('GET', '/api/waitlist/offers', async ({ request: context }) => {
+    const user = requireRole(context.request, 'attendee');
+    if (typeof dataRepository.listWaitlistOffersForUser === 'function') {
+      return {
+        statusCode: 200,
+        body: await dataRepository.listWaitlistOffersForUser(user.userId),
+      };
+    }
+    const offers = typeof dataRepository.listWaitlistOffers === 'function'
+      ? await dataRepository.listWaitlistOffers()
+      : [];
+    return {
+      statusCode: 200,
+      body: offers.filter((offer) => offer.userId === user.userId),
+    };
+  });
+  router.register('POST', '/api/waitlist/offers/:offerId/accept', async ({ request: context, params }) => ({
+    statusCode: 200,
+    body: await seats.acceptOffer(
+      params.offerId,
+      requireRole(context.request, 'attendee').userId,
+    ),
+  }));
+  router.register('POST', '/api/waitlist/:offerId/accept', async ({ request: context, params }) => ({
+    statusCode: 200,
+    body: await seats.acceptOffer(
+      params.offerId,
+      requireRole(context.request, 'attendee').userId,
+    ),
   }));
 
   return createServer(async (request, response) => {

@@ -249,7 +249,7 @@ test('a user cannot pay for or cancel another user booking', async () => {
   assertErrorResponse(response, 403, 'FORBIDDEN');
 });
 
-test('paid bookings cannot be cancelled', async () => {
+test('paid bookings can be cancelled and refunded', async () => {
   const { event, tier } = await createEventAndTier();
   const booking = await createBooking({ eventId: event.id, tierId: tier.id });
   await makeRequest('POST', `/api/bookings/${booking.reference}/pay`, {
@@ -262,7 +262,16 @@ test('paid bookings cannot be cancelled', async () => {
     undefined,
     authHeaders('attendee-1', 'attendee'),
   );
-  assertErrorResponse(response, 409, 'INVALID_TRANSITION');
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.status, 'cancelled');
+
+  const repeated = await makeRequest(
+    'POST',
+    `/api/bookings/${booking.reference}/cancel`,
+    undefined,
+    authHeaders('attendee-1', 'attendee'),
+  );
+  assertErrorResponse(repeated, 409, 'ALREADY_CANCELLED');
 });
 
 test('pending bookings can be cancelled', async () => {
