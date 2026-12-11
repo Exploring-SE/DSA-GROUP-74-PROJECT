@@ -33,5 +33,27 @@ CREATE TABLE IF NOT EXISTS bookings (
   customer_name TEXT NOT NULL,
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
-  status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in'))
+  status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
+  seats_released INTEGER NOT NULL DEFAULT 0 CHECK (seats_released IN (0, 1)),
+  created_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS waitlist_entries (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events(id),
+  tier_id TEXT NOT NULL REFERENCES ticket_tiers(id),
+  user_id TEXT NOT NULL,
+  customer_name TEXT NOT NULL,
+  quantity INTEGER NOT NULL CHECK (quantity > 0)
+);
+
+CREATE TABLE IF NOT EXISTS waitlist_offers (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events(id),
+  tier_id TEXT NOT NULL REFERENCES ticket_tiers(id),
+  user_id TEXT NOT NULL,
+  customer_name TEXT NOT NULL,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  expires_at INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('offered', 'accepted', 'expired'))
 );

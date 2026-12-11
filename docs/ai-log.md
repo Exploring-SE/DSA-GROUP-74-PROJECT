@@ -145,3 +145,44 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **Corrections made after review:** Updated `public/js/navigation.js` so section links use a temporary encoded `section` query, the homepage scrolls to the requested section, and then replaces the URL with `/`. Added an immediate scroll fallback for reliable loading. No backend, authentication, API, database, booking, or payment logic was changed.
 - **Actual tests and commands run:** `npm.cmd test` passed 93 tests with 0 failures. HTML checks confirmed all five pages contain the shared navigation and account attributes and load `/js/navigation.js`. `node --check` passed for all JavaScript files under `public/js` and `src`. `git diff --check` completed without whitespace errors, with only normal line-ending warnings. Browser checks covered homepage, event, login, tickets and organizer pages; logged-out, attendee and organizer navigation states; logout clearing the stored session; cross-page section navigation; and mobile form overflow checks.
 - **Final outcome:** The navigation correction is complete, the reported malformed attributes were not present in the inspected files, valid UTF-8 content was preserved, and the existing Build 7 functionality remained passing.
+
+## Build 8
+### Prompt 1: Build 8 prompt (docs/build-8.md)
+- **What I asked:** Add `src/lib/clock.js` so tests can control the current time.
+- **What came back:** A clock with `now()`, `setNow()`, and `advanceBy()`, plus a clock for real time.
+- **What was wrong:** The default clock kept the time from when it started instead of checking the real time. So, I fixed the default clock to use `Date.now()`.
+
+### Prompt 2: Build 8 prompt (docs/build-8.md)
+- **What I asked:** Add `src/domain/refundPolicy.js` to calculate refunds based on how many days remain before the event.
+- **What came back:** A `calculateRefund()` function with the 7-day and 2-day refund tiers.
+- **What was wrong:** Nothing 
+
+### Prompt 3: Build 8 prompt (docs/build-8.md)
+- **What I asked:** Add paid-booking cancellation using the state machine, with a refund and one-time seat release.
+- **What came back:** Paid cancellations now change the booking status, process a refund, and release the seats.
+- **What was wrong:** The original paid status was lost after the booking changed status, and repeated cancellations needed clearer handling. I saved the paid status and made seats release only once. Repeated cancellations now return `ALREADY_CANCELLED`.
+
+### Prompt 4: Build 8 prompt (docs/build-8.md)
+- **What I asked:** Add waitlist joining and timed seat offers for sold-out tiers.
+- **What came back:** Added waitlist services and routes, seat holds, offer expiry, and passing expired offers to the next person.
+- **What was wrong:** The waitlist state needed clear handling for repeat joins, sold-out tiers, and expired offers. I added `NOT_SOLD_OUT`, `ALREADY_ON_WAITLIST`, and `OFFER_EXPIRED`, and updated the offer tests.
+
+### Prompt 5: Build 8 prompt (docs/build-8.md)
+- **What I asked:** Add a maintenance job that expires old pending bookings and offers their seats to the waitlist.
+- **What came back:** A direct maintenance job, server interval, booking timestamps, and tests for pending and paid bookings.
+- **What was wrong:** SQLite did not read the new booking timestamp consistently, so old pending bookings could lose their creation time after a restart. I included `created_at` in SQLite booking reads and added one-time seat release coverage.
+
+### Prompt 6: Build 8 prompt (docs/build-8.md)
+- **What I asked:** Update the website to show a refund before cancellation, offer waitlist joining, and show timed offers.
+- **What came back:** Added a refund preview and confirmation on My Tickets, a Join waitlist button on sold-out tiers, and a live countdown with Accept button.
+- **What was wrong:** Nothing - I added the offer API functions and simple confirmation cards in the tickets page.
+
+### Prompt 7: Build 8 prompt (docs/build-8.md)
+- **What I asked:** Add the remaining tests for refund boundaries, cancelling twice, waitlist order, offer expiry, and unpaid holds.
+- **What came back:** Added clearer waitlist coverage for A, B, and C, plus accepting B's offer after A's offer expired.
+- **What was wrong:** Nothing - the existing focused tests already covered the refund boundaries, repeated cancellation, and unpaid hold expiry.
+- **Rules followed:** Money stays in whole cents, seats are released only once, and waitlist offers hold seats until accepted or expired.
+- **Files changed:** `docs/ai-log.md`, `public/css/styles.css`, `public/js/api.js`, `public/js/pages/event.js`, `public/js/pages/tickets.js`, `public/tickets.html`, `src/db/connection.js`, `src/db/schema.sql`, `src/domain/inventory.js`, `src/domain/refundPolicy.js`, `src/http/app.js`, `src/jobs/maintenance.js`, `src/lib/clock.js`, `src/lib/mockPaymentGateway.js`, `src/repositories/memory.js`, `src/repositories/sqlite.js`, `src/server.js`, `src/services/bookingService.js`, `src/services/seatService.js`, `src/services/waitlistService.js`, `test/api.test.js`, `test/clock.test.js`, `test/maintenance.test.js`, `test/mockPaymentGateway.test.js`, `test/paidCancellation.test.js`, `test/refundPolicy.test.js`, and `test/waitlist.test.js`.
+- **Rules I was unsure about:** None.
+
+

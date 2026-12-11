@@ -1,4 +1,4 @@
-import { createBooking, getEvent, pay } from '../api.js';
+import { createBooking, getEvent, joinWaitlist, pay } from '../api.js';
 import { el, formatCents, formatDateTime } from '../ui.js';
 
 const eventContent = document.querySelector('#event-content');
@@ -20,6 +20,41 @@ function showStatus(message, type = '') {
 
 function tierCard(tier) {
   const soldOut = tier.available === 0;
+  if (soldOut) {
+    const joinButton = el('button', {
+      className: 'button button-quiet',
+      type: 'button',
+      text: 'Join waitlist',
+    });
+    joinButton.addEventListener('click', async () => {
+      joinButton.disabled = true;
+      joinButton.textContent = 'Joining…';
+      try {
+        await joinWaitlist({
+          eventId: currentEvent.id,
+          tierId: tier.id,
+          quantity: 1,
+        });
+        joinButton.textContent = 'Joined waitlist';
+        showStatus('You joined the waitlist. We will offer you the next seat.', 'success');
+      } catch (error) {
+        showStatus(error.message, 'error');
+        joinButton.disabled = false;
+        joinButton.textContent = 'Join waitlist';
+      }
+    });
+    return el('article', { className: 'tier-card tier-sold-out' }, [
+      el('div', { className: 'tier-copy' }, [
+        el('h3', { text: tier.name }),
+        el('p', { text: 'This tier is fully booked.' }),
+      ]),
+      el('div', { className: 'tier-action' }, [
+        el('strong', { text: formatCents(tier.priceCents) }),
+        joinButton,
+      ]),
+    ]);
+  }
+
   const quantity = el('input', { id: 'quantity-' + tier.id, type: 'number', min: 1, max: Math.min(10, tier.available || 1), value: soldOut ? 0 : 1, disabled: soldOut, 'aria-label': 'Quantity for ' + tier.name });
   const form = el('form', { className: 'tier-form' });
   const submit = el('button', { className: soldOut ? 'button button-disabled' : 'button button-dark', type: 'submit', disabled: soldOut, text: soldOut ? 'Sold out' : 'Choose tickets' });

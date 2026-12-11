@@ -204,6 +204,7 @@ export function bookTickets(store, details) {
     quantity,
     priceCents,
     status: 'pending',
+    createdAt: details.createdAt ?? Date.now(),
   };
 
   // Change the inventory only after validation and ID generation succeed.

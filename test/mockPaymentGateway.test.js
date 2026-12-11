@@ -57,3 +57,20 @@ test('processPayment returns a promise', () => {
   assert.equal(result instanceof Promise, true);
   return result;
 });
+
+test('refund methods validate and return successful refund results', async () => {
+  const gateway = createMockPaymentGateway();
+
+  assert.deepEqual(await gateway.processRefund({ amountCents: 2500 }), {
+    status: 'success',
+    amountCents: 2500,
+  });
+  assert.deepEqual(await gateway.refundPayment({ amountCents: 0 }), {
+    status: 'success',
+    amountCents: 0,
+  });
+  await assert.rejects(
+    () => gateway.processRefund({ amountCents: -1 }),
+    (error) => error instanceof DomainError && error.code === 'VALIDATION',
+  );
+});
