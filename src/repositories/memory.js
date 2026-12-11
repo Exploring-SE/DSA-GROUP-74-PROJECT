@@ -16,8 +16,10 @@ export function createMemoryRepository() {
   const store = createStore();
 
   return {
-    async createEvent(details) {
-      return createDomainEvent(store, details);
+    async createEvent(details, organizerId) {
+      const event = createDomainEvent(store, details);
+      if (organizerId !== undefined) event.organizerId = organizerId;
+      return event;
     },
 
     async getEvent(eventId) {
@@ -45,7 +47,9 @@ export function createMemoryRepository() {
     },
 
     async createBooking(details) {
-      return bookTickets(store, details);
+      const booking = bookTickets(store, details);
+      if (details?.userId !== undefined) booking.userId = details.userId;
+      return booking;
     },
 
     async getBookingByReference(reference) {
