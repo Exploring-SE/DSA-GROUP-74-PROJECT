@@ -4,6 +4,7 @@ import { createApp } from './http/app.js';
 import { getPort } from './config.js';
 import { createSqliteRepository } from './repositories/sqlite.js';
 import { assertTokenSecret } from './lib/token.js';
+import { assertTicketSecret } from './lib/ticketToken.js';
 import { createClock } from './lib/clock.js';
 import { createSeatService } from './services/seatService.js';
 import { runMaintenance } from './jobs/maintenance.js';
@@ -62,6 +63,7 @@ const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileUR
 if (isMainModule) {
   try {
     assertTokenSecret();
+    assertTicketSecret();
     startServer();
   } catch (error) {
     console.error(`Server could not start: ${error.message}`);
