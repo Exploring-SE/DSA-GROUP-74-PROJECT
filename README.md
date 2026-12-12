@@ -112,8 +112,6 @@ Open [http://localhost:3000](http://localhost:3000) on the laptop. The server us
 
 Run the complete test suite from another terminal with `npm.cmd test`.
 
-For the phone camera workflow, use the [phone check-in instructions](docs/demo-guide.md#scan-a-ticket-with-a-staff-account-on-a-phone). `localhost` on the phone means the phone itself, not the laptop, so the phone must use the temporary HTTPS tunnel described there.
-
 ### Build 9
 
 Paid bookings display their private HMAC-signed QR code in **My tickets** with a button for copying the code when manual check-in is needed. Staff can use the camera scanner or enter the decoded token on the staff check-in page. The scanner uses `getUserMedia()` plus a locally bundled `jsQR` decoder rather than `BarcodeDetector`, then asks staff to review and confirm the token. Only staff can submit tickets at `/checkin.html`. The selected event must match. SQLite records one admission and its timestamp even if two requests arrive together. Stale, forged and duplicate tickets are rejected.
