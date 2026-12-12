@@ -12,21 +12,59 @@
       <nav class="site-nav" data-site-nav aria-label="Main navigation"></nav>
       <div class="site-account" data-site-account></div>
     </header>
-    <main class="shell event-main">
-      <h1>Ticket check-in</h1>
-      <p id="checkin-status" role="status" aria-live="polite">Loading events…</p>
-      <form id="checkin-form" hidden>
-        <label for="event-picker">Published event</label>
-        <select id="event-picker"><option value="">Enter an event ID</option></select>
-        <label for="event-id">Event ID</label>
-        <input id="event-id" name="eventId" maxlength="100" required>
-        <label for="ticket-token">Ticket token</label>
-        <input id="ticket-token" name="token" maxlength="512" autocomplete="off" spellcheck="false" required>
-        <p>Paste the token or focus this field and use a scanner that types the decoded token.</p>
-        <button type="submit" class="button button-accent">Check in</button>
+    <main class="shell event-main checkin-main">
+      <div class="checkin-heading">
+        <p class="eyebrow">Staff desk</p>
+        <h1>Ticket check-in</h1>
+        <p>Choose the event, scan the attendee's ticket, review the details, and confirm admission.</p>
+      </div>
+      <p id="checkin-status" class="page-status" role="status" aria-live="polite">Loading events...</p>
+      <section id="checkin-result" class="checkin-result" hidden role="status" aria-live="assertive" aria-atomic="true">
+        <div id="checkin-result-mark" class="checkin-result-mark" aria-hidden="true">✓</div>
+        <div class="checkin-result-copy">
+          <p id="checkin-result-label" class="eyebrow">Check-in complete</p>
+          <h2 id="checkin-result-title">Ticket admitted</h2>
+          <p id="checkin-result-detail"></p>
+          <p id="checkin-result-time" class="checkin-result-time"></p>
+        </div>
+        <button id="checkin-next" type="button" class="button button-quiet">Check in another ticket</button>
+      </section>
+      <form id="checkin-form" class="checkin-workspace" hidden>
+        <section class="checkin-card" aria-labelledby="event-step-heading">
+          <div class="checkin-step"><span>01</span><div><p class="eyebrow">Choose event</p><h2 id="event-step-heading">Where is this ticket going?</h2></div></div>
+          <label class="form-field" for="event-picker">Published event
+            <select id="event-picker"><option value="">Enter an event ID manually</option></select>
+          </label>
+          <details class="manual-field">
+            <summary>Enter an event ID manually</summary>
+            <label class="form-field" for="event-id">Event ID
+              <input id="event-id" name="eventId" maxlength="100" required>
+            </label>
+          </details>
+        </section>
+        <section class="checkin-card scanner-card" aria-labelledby="scanner-heading">
+          <div class="checkin-step"><span>02</span><div><p class="eyebrow">Find ticket</p><h2 id="scanner-heading">Scan the attendee QR code</h2></div></div>
+          <p id="scanner-status" class="scanner-status" role="status" aria-live="polite">Use the camera, or enter the ticket code manually below.</p>
+          <video id="camera-preview" class="camera-preview" autoplay muted playsinline hidden aria-label="Live QR code camera preview"></video>
+          <div class="scanner-controls">
+            <button id="scan-button" type="button" class="button button-dark">Scan QR code</button>
+            <button id="stop-scan-button" type="button" class="button button-quiet" hidden>Stop camera</button>
+          </div>
+          <div class="manual-token">
+            <label class="form-field" for="ticket-token">Ticket code
+              <input id="ticket-token" name="token" maxlength="512" autocomplete="off" spellcheck="false" required>
+            </label>
+            <p>Paste the copied ticket code or use a scanner that types into this field.</p>
+          </div>
+        </section>
+        <div class="checkin-submit-row">
+          <p>Ready to admit this attendee?</p>
+          <button id="checkin-submit" type="submit" class="button button-accent">Confirm check-in</button>
+        </div>
       </form>
     </main>
     <script type="module" src="/js/navigation.js"></script>
+    <script src="/js/jsQR.js"></script>
     <script type="module" src="/js/pages/checkin.js"></script>
   </body>
 </html>
