@@ -20,7 +20,7 @@ export function startServer({
   maintenance,
 } = {}) {
   const dataRepository = repository ?? createSqliteRepository();
-  const server = app ?? createApp({ repository: dataRepository });
+  const server = app ?? createApp({ repository: dataRepository, clock });
   let maintenanceTimer;
   const runJob = maintenance ?? (() => {
     const seats = createSeatService(dataRepository, clock);
