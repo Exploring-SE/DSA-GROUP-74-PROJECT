@@ -7,8 +7,11 @@ export function createSeatService(repository, clock = createClock(), offerTimeMs
     if (offer.status !== 'offered') return offer;
     if (clock.now() < offer.expiresAt) return offer;
 
+    if (typeof repository.expireWaitlistOffer === 'function') {
+      const expired = await repository.expireWaitlistOffer(offer.id, clock.now());
+      return expired ? { ...offer, status: 'expired' } : undefined;
+    }
     await repository.updateWaitlistOffer(offer.id, { status: 'expired' });
-    const tier = await repository.getTier(offer.tierId);
     if (typeof repository.releaseOfferedSeats === 'function') {
       await repository.releaseOfferedSeats(offer.tierId, offer.quantity);
     }
@@ -20,6 +23,14 @@ export function createSeatService(repository, clock = createClock(), offerTimeMs
       const tier = await repository.getTier(tierId);
       if (!tier || tier.eventId !== eventId) {
         throw new DomainError('Tier was not found.', 'NOT_FOUND');
+      }
+
+      if (typeof repository.createNextWaitlistOffer === 'function') {
+        return repository.createNextWaitlistOffer(
+          eventId,
+          tierId,
+          clock.now() + offerTimeMs,
+        );
       }
 
       const entries = typeof repository.listWaitlistEntries === 'function'
@@ -51,8 +62,9 @@ export function createSeatService(repository, clock = createClock(), offerTimeMs
       const offers = await repository.listWaitlistOffers();
       const expired = [];
       for (const offer of offers) {
-        if (offer.status === 'offered' && clock.now() >= offer.expiresAt) {
-          await expireOffer(offer);
+          if (offer.status === 'offered' && clock.now() >= offer.expiresAt) {
+          const expiredOffer = await expireOffer(offer);
+          if (!expiredOffer) continue;
           const nextOffer = await this.offerNext(offer.eventId, offer.tierId);
           expired.push(nextOffer ? { expired: offer.id, next: nextOffer } : { expired: offer.id });
         }
@@ -66,14 +78,16 @@ export function createSeatService(repository, clock = createClock(), offerTimeMs
       if (offer.userId !== userId) {
         throw new DomainError('You are not allowed to accept this offer.', 'FORBIDDEN');
       }
-      if (offer.status !== 'offered') {
-        throw new DomainError('Waitlist offer has expired.', 'OFFER_EXPIRED');
-      }
-      if (clock.now() >= offer.expiresAt) {
-        await repository.updateWaitlistOffer(offer.id, { status: 'expired' });
-        if (typeof repository.releaseOfferedSeats === 'function') {
-          await repository.releaseOfferedSeats(offer.tierId, offer.quantity);
+      if (typeof repository.acceptWaitlistOffer === 'function') {
+        try {
+          return await repository.acceptWaitlistOffer(offer.id, userId, clock.now());
+        } catch (error) {
+          if (error?.code !== 'OFFER_EXPIRED') throw error;
+          await this.offerNext(offer.eventId, offer.tierId);
+          throw error;
         }
+      }
+      if (offer.status !== 'offered') {
         throw new DomainError('Waitlist offer has expired.', 'OFFER_EXPIRED');
       }
       return repository.acceptWaitlistOffer(offer);

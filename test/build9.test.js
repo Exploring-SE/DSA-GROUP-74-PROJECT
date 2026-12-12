@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import { createApp } from '../src/http/app.js';
 import { createRateLimiter } from '../src/lib/rateLimit.js';
 import { signTicketToken, verifyTicketToken } from '../src/lib/ticketToken.js';
 import { signToken } from '../src/lib/token.js';
 import { createSqliteRepository } from '../src/repositories/sqlite.js';
 import { createDatabaseConnection } from '../src/db/connection.js';
+import { createQrScanner } from '../public/js/qrScanner.js';
 
 const AUTH_SECRET = 'build9-login-test-only';
 const TICKET_SECRET = 'build9-ticket-test-only';
@@ -53,6 +55,121 @@ test('validation fails with another secret or missing or shared secret configura
   } finally {
     process.env.TICKET_TOKEN_SECRET = TICKET_SECRET;
   }
+});
+
+test('attendee tickets keep the signed token out of visible page text', () => {
+  const ticketsScript = readFileSync(new URL('../public/js/pages/tickets.js', import.meta.url), 'utf8');
+  assert.match(ticketsScript, /Copy ticket code/);
+  assert.match(ticketsScript, /navigator\.clipboard\?\.writeText/);
+  assert.match(ticketsScript, /document\.execCommand\?\.\('copy'\)/);
+  assert.match(ticketsScript, /aria-hidden/);
+  assert.match(ticketsScript, /ticket-qr-host/);
+  assert.match(ticketsScript, /host\.style\.height = ['"]100%['"]/);
+  assert.doesNotMatch(ticketsScript, /className: ['"]ticket-token['"]/);
+});
+
+test('staff check-in exposes a camera fallback, clear result panel, and review submit', () => {
+  const checkinPage = readFileSync(new URL('../public/checkin.html', import.meta.url), 'utf8');
+  const checkinScript = readFileSync(new URL('../public/js/pages/checkin.js', import.meta.url), 'utf8');
+  const scannerScript = readFileSync(new URL('../public/js/qrScanner.js', import.meta.url), 'utf8');
+  for (const id of ['scan-button', 'stop-scan-button', 'camera-preview', 'ticket-token', 'checkin-submit', 'checkin-result', 'checkin-next']) {
+    assert.match(checkinPage, new RegExp(`id="${id}"`));
+  }
+  assert.match(checkinPage, /src="\/js\/jsQR\.js"/);
+  assert.doesNotMatch(checkinScript, /BarcodeDetector/);
+  assert.match(checkinScript, /createQrScanner/);
+  assert.match(checkinScript, /globalThis\.jsQR/);
+  assert.match(checkinScript, /getImageData/);
+  assert.match(scannerScript, /getUserMedia/);
+  assert.match(scannerScript, /facingMode: \{ ideal: ['"]environment['"] \}/);
+  assert.match(checkinScript, /pagehide/);
+  assert.match(scannerScript, /onDetected/);
+  assert.match(scannerScript, /track\.stop/);
+  assert.match(checkinScript, /token\.value = value/);
+  assert.match(checkinScript, /Ticket admitted/);
+  assert.match(checkinScript, /Check-in complete/);
+  assert.match(checkinScript, /checkInTicket/);
+});
+
+test('the remaining pages expose the shared responsive experience surfaces', () => {
+  const stylesheet = readFileSync(new URL('../public/css/styles.css', import.meta.url), 'utf8');
+  const pageMarkup = ['login.html', 'organizer.html', 'tickets.html', 'event.html', 'index.html']
+    .map((file) => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8'))
+    .join('\n');
+  for (const className of ['auth-layout', 'dashboard-card', 'ticket-grid', 'event-layout', 'filter-bar']) {
+    assert.match(pageMarkup, new RegExp(className));
+  }
+  assert.match(stylesheet, /@media \(max-width: 920px\)/);
+  assert.match(stylesheet, /@media \(max-width: 760px\)/);
+  assert.match(stylesheet, /@media \(max-width: 430px\)/);
+  assert.match(stylesheet, /input, select \{ font-size: 16px; \}/);
+});
+
+test('the bundled QR decoder loads in a browser context and rejects an empty frame', () => {
+  const source = readFileSync(new URL('../public/js/jsQR.js', import.meta.url), 'utf8');
+  const context = { self: {} };
+  vm.runInNewContext(source, context);
+  assert.equal(typeof context.self.jsQR, 'function');
+  assert.equal(context.self.jsQR(new Uint8ClampedArray(4), 1, 1), null);
+});
+
+test('QR scanner requests the rear camera, prevents duplicate starts, and cleans up after detection', async () => {
+  const video = { hidden: true, srcObject: null, play: async () => {} };
+  const track = { stopped: 0, stop() { this.stopped += 1; } };
+  const stream = { getTracks: () => [track] };
+  let resolveCamera;
+  let frame;
+  let calls = 0;
+  let detected;
+  const scanner = createQrScanner({
+    video,
+    mediaDevices: {
+      getUserMedia: (constraints) => {
+        calls += 1;
+        assert.deepEqual(constraints, { video: { facingMode: { ideal: 'environment' } }, audio: false });
+        return new Promise((resolve) => { resolveCamera = resolve; });
+      },
+    },
+    decoder: () => ' signed-ticket-token ',
+    requestFrame: (callback) => { frame = callback; return 1; },
+    cancelFrame: () => {},
+    onDetected: (value) => { detected = value; },
+  });
+
+  const firstStart = scanner.start();
+  assert.equal(await scanner.start(), false);
+  resolveCamera(stream);
+  assert.equal(await firstStart, true);
+  assert.equal(calls, 1);
+  assert.equal(video.hidden, false);
+  await frame();
+  assert.equal(detected, 'signed-ticket-token');
+  assert.equal(scanner.running, false);
+  assert.equal(track.stopped, 1);
+  assert.equal(video.srcObject, null);
+});
+
+test('QR scanner ignores empty content, supports manual fallback, and stops on request', async () => {
+  const video = { hidden: true, srcObject: null, play: async () => {} };
+  const track = { stopped: 0, stop() { this.stopped += 1; } };
+  let frame;
+  let detected = 0;
+  const scanner = createQrScanner({
+    video,
+    mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+    decoder: () => '  ',
+    requestFrame: (callback) => { frame = callback; return 1; },
+    cancelFrame: () => {},
+    onDetected: () => { detected += 1; },
+  });
+
+  assert.equal(await scanner.start(), true);
+  await frame();
+  assert.equal(detected, 0);
+  assert.equal(scanner.running, true);
+  scanner.stop();
+  assert.equal(track.stopped, 1);
+  assert.equal(video.srcObject, null);
 });
 
 const directory = mkdtempSync(join(tmpdir(), 'build9-'));

@@ -14,7 +14,7 @@ What you will build
 Role 	What they can do
 Organizer 	Create, edit and publish events and ticket tiers. See bookings for their own events only.
 Attendee 	Browse and search events, book tickets, pay (mock payment), cancel and get a refund, join waitlists, see their own tickets.
-Staff 	Scan tickets at the door for events they are assigned to. Nothing else.
+Staff 	Scan tickets at the door. Nothing else.
 
 The finished project has a website (HTML, CSS, JavaScript), a JavaScript API, and a database. Payments are simulated: no real money moves.
 How the course works
@@ -61,19 +61,64 @@ Stack
     Tests: Node's built-in test runner
     No outside packages are needed. Check your Node version with node --version.
 
-## Run the capstone locally
+## Run the capstone on a laptop
 
-Use Node.js 22.13 or newer. The app uses plain JavaScript, HTML and CSS, built-in Node modules, SQLite and the Node test runner. No npm packages are required.
+Prerequisites:
 
-1. Copy the environment template with `Copy-Item .env.example .env`.
-2. Generate two different secrets, one for `AUTH_TOKEN_SECRET` and one for `TICKET_TOKEN_SECRET`. Run `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` separately for each secret and put the results in the private `.env`.
-3. For organizer and staff demo accounts, set `SEED_ORGANIZER_PASSWORD` and `SEED_STAFF_PASSWORD` then run `node --env-file=.env scripts/seed.js`. Use the seed only for a demo database.
-4. Start with `node --env-file=.env src/server.js`. Open `http://localhost:3000`. SQLite creates `data/ticketing.sqlite` and adds missing schema columns during startup.
-5. Run `npm test` or, on Windows PowerShell when script execution is restricted, `npm.cmd test`.
+- Node.js 22.13 or newer (`node --version`). npm is included with Node.js (`npm --version`).
+- PowerShell, Command Prompt, or another terminal.
+- A copy of this repository.
+
+The application uses built-in Node.js modules and has no runtime package dependencies, but run the normal install step from the project folder so npm verifies the project setup:
+
+```powershell
+npm install
+```
+
+On Windows PowerShell, use `npm.cmd install` if the `npm.ps1` execution policy blocks `npm install`.
+
+The required server variables are `AUTH_TOKEN_SECRET` and `TICKET_TOKEN_SECRET`. They must be different, non-empty signing secrets. The optional variables are `PORT` (defaults to `3000`), `LOGIN_RATE_LIMIT` (defaults to `10`), and `CHECKIN_RATE_LIMIT` (defaults to `120`). The seed script additionally accepts `SEED_ORGANIZER_PASSWORD` and `SEED_STAFF_PASSWORD`.
+
+Generate each signing secret separately:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Copy the two results somewhere private. The repository includes `.env.example` as a list of variable names, but the `start` and `seed` npm scripts do not load `.env` automatically. Set the values in the same PowerShell window before running those scripts:
+
+```powershell
+$env:AUTH_TOKEN_SECRET = 'paste-the-first-secret-here'
+$env:TICKET_TOKEN_SECRET = 'paste-a-different-second-secret-here'
+$env:SEED_ORGANIZER_PASSWORD = 'choose-a-private-demo-password'
+$env:SEED_STAFF_PASSWORD = 'choose-a-private-staff-password'
+```
+
+For a demo database, seed the fixed demo accounts and sample event:
+
+```powershell
+npm.cmd run seed
+```
+
+The staff login created by this command is `staff@example.com`, with the password currently in `SEED_STAFF_PASSWORD`. The staff account is created only when that variable is set. If the fixed seed account already exists, supplying the variable updates that account's password; the script does not delete the database, reset other users, or clear existing bookings.
+
+Start the application with the actual `package.json` script:
+
+```powershell
+npm.cmd start
+```
+
+Open [http://localhost:3000](http://localhost:3000) on the laptop. The server uses port 3000 by default and creates or migrates `data/ticketing.sqlite` as needed. Leave this terminal running while using the application. Stop it with `Ctrl+C`.
+
+Run the complete test suite from another terminal with `npm.cmd test`.
+
+For the phone camera workflow, use the [phone check-in instructions](docs/demo-guide.md#scan-a-ticket-with-a-staff-account-on-a-phone). `localhost` on the phone means the phone itself, not the laptop, so the phone must use the temporary HTTPS tunnel described there.
 
 ### Build 9
 
-Paid bookings display their private HMAC-signed QR code and a readable token in **My tickets**. A compatible scanner can enter the decoded token on the staff check-in page. Only staff can submit tickets at `/checkin.html`. The selected event must match. SQLite records one admission and its timestamp even if two requests arrive together. Stale, forged and duplicate tickets are rejected.
+Paid bookings display their private HMAC-signed QR code in **My tickets** with a button for copying the code when manual check-in is needed. Staff can use the camera scanner or enter the decoded token on the staff check-in page. The scanner uses `getUserMedia()` plus a locally bundled `jsQR` decoder rather than `BarcodeDetector`, then asks staff to review and confirm the token. Only staff can submit tickets at `/checkin.html`. The selected event must match. SQLite records one admission and its timestamp even if two requests arrive together. Stale, forged and duplicate tickets are rejected.
+
+Camera scanning requires a browser with camera access through `getUserMedia()` (normally `https://` or `http://localhost`), a camera permission grant, and a usable camera. The rear-facing camera is requested when the device supports that preference. The local decoder avoids a CDN or npm runtime dependency, but exact camera and permission behaviour still varies by browser version, device and deployment security context. Manual ticket-code entry remains available.
 
 The API uses restrictive security headers and separate login and check-in limits. `PORT` defaults to 3000. `LOGIN_RATE_LIMIT` defaults to 10 attempts per minute and `CHECKIN_RATE_LIMIT` to 120. Limits apply per socket IP and per process. The database location follows the existing repository default. No staff event-assignment records exist in the current schema. The CI workflow runs the built-in test suite on pushes and pull requests.
 
@@ -81,4 +126,6 @@ See the [demo guide](docs/demo-guide.md) and [security checklist](docs/security-
 
 ### QR encoder
 
-The course file was absent from the checkout, available course files, and Git history. The project vendors the unmodified standalone `qrcode.js` from QRCode.js 0.0.1 at commit `04f46c6a0708418cb7b96fc563eacae0fbf77674`. It loads locally as `public/js/qr.js`. Its SVG output works with the existing CSP and each ticket has a separate DOM scope for the encoder's internal SVG IDs. The browser needs no CDN or npm package. [Pinned upstream source](https://github.com/davidshimjs/qrcodejs/blob/04f46c6a0708418cb7b96fc563eacae0fbf77674/qrcode.js) ? [MIT license](public/js/qr.LICENSE.txt)
+The course file was absent from the checkout, available course files, and Git history. The project vendors the unmodified standalone `qrcode.js` from QRCode.js 0.0.1 at commit `04f46c6a0708418cb7b96fc563eacae0fbf77674`. It loads locally as `public/js/qr.js`. Its SVG output works with the existing CSP and each ticket has a separate DOM scope for the encoder's internal SVG IDs. The browser needs no CDN or npm package. [Pinned upstream source](https://github.com/davidshimjs/qrcodejs/blob/04f46c6a0708418cb7b96fc563eacae0fbf77674/qrcode.js) · [MIT license](public/js/qr.LICENSE.txt)
+
+The camera decoder is the standalone `jsQR` browser build, copied into `public/js/jsQR.js` and loaded locally. It is used only to read QR pixels; signed-token verification and admission remain server-side. Its Apache-2.0 notice is in [jsQR.LICENSE.txt](public/js/jsQR.LICENSE.txt), and the [upstream jsQR project](https://github.com/cozmo/jsQR) is documented for attribution. No npm package or CDN script is required.

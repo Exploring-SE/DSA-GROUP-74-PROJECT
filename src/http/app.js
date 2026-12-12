@@ -17,6 +17,7 @@ import { signTicketToken } from '../lib/ticketToken.js';
 import { createCheckinService } from '../services/checkinService.js';
 import { createRateLimiter } from '../lib/rateLimit.js';
 import { applySecurityHeaders } from './securityHeaders.js';
+import { createClock } from '../lib/clock.js';
 
 const DEFAULT_PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
 const CONTENT_TYPES = {
@@ -48,7 +49,7 @@ function statusForError(error) {
   if (error?.code === 'PAYMENT_DECLINED') return 402;
   if (error?.code === 'BODY_TOO_LARGE') return 413;
   if (error?.code === 'EMAIL_TAKEN') return 409;
-  if (['INVALID_STATE', 'INVALID_TRANSITION', 'SOLD_OUT', 'ALREADY_CANCELLED', 'NOT_SOLD_OUT', 'ALREADY_ON_WAITLIST', 'OFFER_EXPIRED'].includes(error?.code)) return 409;
+  if (['INVALID_STATE', 'INVALID_TRANSITION', 'SOLD_OUT', 'ALREADY_CANCELLED', 'NOT_SOLD_OUT', 'ALREADY_ON_WAITLIST', 'OFFER_EXPIRED', 'BOOKING_EXPIRED', 'REFUND_FAILED', 'REFUND_IN_PROGRESS'].includes(error?.code)) return 409;
   if (['VALIDATION', 'INVALID'].includes(error?.code)) return 400;
   if (['DUPLICATE', 'WRONG_EVENT', 'UNPAID', 'CANCELLED', 'REFUNDED'].includes(error?.code)) return 409;
   return 500;
@@ -176,16 +177,19 @@ export function createApp({
   seatService,
   loginLimit = createRateLimiter({ limit: configuredLimit('LOGIN_RATE_LIMIT', 10) }),
   checkinLimit = createRateLimiter({ limit: configuredLimit('CHECKIN_RATE_LIMIT', 120) }),
+  clock = createClock(),
 } = {}) {
   const dataRepository = repository ?? createMemoryRepository();
   const events = eventService ?? createEventService(dataRepository);
+  const auth = authService ?? createAuthService(dataRepository);
+  const waitlists = waitlistService ?? createWaitlistService(dataRepository);
+  const seats = seatService ?? createSeatService(dataRepository, clock);
   const bookings = bookingService ?? createBookingService(
     dataRepository,
     paymentGateway ?? createMockPaymentGateway(),
+    clock,
+    seats,
   );
-  const auth = authService ?? createAuthService(dataRepository);
-  const waitlists = waitlistService ?? createWaitlistService(dataRepository);
-  const seats = seatService ?? createSeatService(dataRepository);
   const checkin = createCheckinService(dataRepository);
   const router = createRouter();
   registerAuthRoutes(router, auth);

@@ -14,22 +14,29 @@
     <nav class="site-nav" data-site-nav aria-label="Main navigation"></nav>
     <div class="site-account" data-site-account></div>
   </header>
-  <main class="shell event-main">
-    <section class="ticket-panel auth-card">
-      <p class="eyebrow">Your Afterglow</p>
-      <h1>Sign in or join</h1>
-      <form id="login-form" class="form-stack"><label class="form-field">Email<input name="email" type="email" required
+  <main class="shell event-main auth-main">
+    <div class="auth-layout">
+      <section class="auth-intro">
+        <p class="eyebrow">Your Afterglow</p>
+        <h1>Keep the good nights close.</h1>
+        <p>Sign in to see your tickets, manage bookings, and pick up where your next plan begins.</p>
+        <a class="text-link" href="/" data-scroll-target="discover">Browse the programme <span aria-hidden="true">↘</span></a>
+      </section>
+      <section class="ticket-panel auth-card">
+        <div class="panel-heading auth-heading"><p class="eyebrow">Welcome back</p><h2>Sign in</h2><p>Use your attendee account to continue.</p></div>
+        <form id="login-form" class="form-stack"><label class="form-field">Email<input name="email" type="email" required
             autocomplete="email"></label><label class="form-field">Password<input name="password" type="password"
             required minlength="8" autocomplete="current-password"></label><button class="button button-dark"
           type="submit">Sign in</button></form>
-      <hr>
-      <h2>Create an attendee account</h2>
-      <form id="signup-form" class="form-stack"><label class="form-field">Email<input name="email" type="email" required
+        <div class="auth-divider"><span>New here?</span></div>
+        <div class="auth-signup-heading"><h2>Create an attendee account</h2><p>It only takes a moment.</p></div>
+        <form id="signup-form" class="form-stack"><label class="form-field">Email<input name="email" type="email" required
             autocomplete="email"></label><label class="form-field">Password<input name="password" type="password"
             required minlength="8" autocomplete="new-password"></label><button class="button button-accent"
           type="submit">Sign up</button></form>
-      <p id="status" class="form-message" role="alert"></p>
-    </section>
+        <p id="status" class="form-message" role="alert"></p>
+      </section>
+    </div>
   </main>
   <script type="module" src="/js/navigation.js"></script>
   <script type="module" src="/js/pages/login.js"></script>
