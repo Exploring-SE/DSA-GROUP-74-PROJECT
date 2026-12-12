@@ -57,6 +57,7 @@ function mapBooking(row) {
   if (row.user_id !== null && row.user_id !== undefined) {
     booking.userId = row.user_id;
   }
+  if (row.checked_in_at != null) booking.checkedInAt = row.checked_in_at;
   return booking;
 }
 
@@ -282,9 +283,18 @@ export function createSqliteRepository(databasePath) {
       }
     },
 
+    async checkInPaidBooking(reference, eventId, checkedInAt) {
+      const result = database.prepare(`
+        UPDATE bookings
+        SET status = 'checked_in', checked_in_at = ?
+        WHERE reference = ? AND event_id = ? AND status = 'paid' AND checked_in_at IS NULL
+      `).run(checkedInAt, reference, eventId);
+      return result.changes === 1;
+    },
+
     async getBookingByReference(reference) {
       return mapBooking(database.prepare(
-        'SELECT id, reference, event_id, tier_id, user_id, customer_name, quantity, price_cents, status, created_at FROM bookings WHERE reference = ?',
+        'SELECT id, reference, event_id, tier_id, user_id, customer_name, quantity, price_cents, status, created_at, checked_in_at FROM bookings WHERE reference = ?',
       ).get(reference));
     },
 
@@ -367,7 +377,7 @@ export function createSqliteRepository(databasePath) {
 
     async listBookingsByUserId(userId) {
       return database.prepare(
-        'SELECT id, reference, event_id, tier_id, user_id, customer_name, quantity, price_cents, status, created_at FROM bookings WHERE user_id = ? ORDER BY id',
+        'SELECT id, reference, event_id, tier_id, user_id, customer_name, quantity, price_cents, status, created_at, checked_in_at FROM bookings WHERE user_id = ? ORDER BY id',
       ).all(userId).map(mapBooking);
     },
 

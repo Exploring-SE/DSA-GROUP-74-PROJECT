@@ -13,6 +13,10 @@ import { createSeatService } from '../services/seatService.js';
 import { requireRole } from './guards.js';
 import { registerAuthRoutes } from '../routes/auth.js';
 import { DomainError } from '../domain/errors.js';
+import { signTicketToken } from '../lib/ticketToken.js';
+import { createCheckinService } from '../services/checkinService.js';
+import { createRateLimiter } from '../lib/rateLimit.js';
+import { applySecurityHeaders } from './securityHeaders.js';
 
 const DEFAULT_PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
 const CONTENT_TYPES = {
@@ -33,8 +37,8 @@ function sendJson(response, statusCode, body) {
   response.end(payload);
 }
 
-function sendError(response, statusCode, code, message) {
-  sendJson(response, statusCode, { error: { code, message } });
+function sendError(response, statusCode, code, message, fields = {}) {
+  sendJson(response, statusCode, { error: { code, message, ...fields } });
 }
 
 function statusForError(error) {
@@ -42,9 +46,11 @@ function statusForError(error) {
   if (error?.code === 'FORBIDDEN') return 403;
   if (error?.code === 'NOT_FOUND') return 404;
   if (error?.code === 'PAYMENT_DECLINED') return 402;
+  if (error?.code === 'BODY_TOO_LARGE') return 413;
   if (error?.code === 'EMAIL_TAKEN') return 409;
   if (['INVALID_STATE', 'INVALID_TRANSITION', 'SOLD_OUT', 'ALREADY_CANCELLED', 'NOT_SOLD_OUT', 'ALREADY_ON_WAITLIST', 'OFFER_EXPIRED'].includes(error?.code)) return 409;
-  if (error?.code === 'VALIDATION') return 400;
+  if (['VALIDATION', 'INVALID'].includes(error?.code)) return 400;
+  if (['DUPLICATE', 'WRONG_EVENT', 'UNPAID', 'CANCELLED', 'REFUNDED'].includes(error?.code)) return 409;
   return 500;
 }
 
@@ -83,8 +89,18 @@ async function readJsonBody(request) {
   const contentType = request.headers['content-type'] ?? '';
   if (!contentType.toLowerCase().includes('application/json')) return undefined;
 
-  let rawBody = '';
-  for await (const chunk of request) rawBody += chunk;
+  const chunks = [];
+  let byteCount = 0;
+  // Keep the connection open long enough to send the error when the limit is hit.
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    byteCount += chunk.length;
+    if (byteCount > 64 * 1024) {
+      request.resume();
+      throw new DomainError('JSON request body exceeds 64 KiB.', 'BODY_TOO_LARGE');
+    }
+    chunks.push(chunk);
+  }
+  const rawBody = Buffer.concat(chunks, byteCount).toString('utf8');
   if (rawBody.trim() === '') return undefined;
 
   try {
@@ -141,6 +157,14 @@ async function serveStaticFile(response, publicDirectory, requestPath) {
   }
 }
 
+function configuredLimit(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const limit = Number(raw);
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new Error(`${name} must be a positive integer.`);
+  return limit;
+}
+
 export function createApp({
   publicDirectory = DEFAULT_PUBLIC_DIRECTORY,
   repository,
@@ -150,6 +174,8 @@ export function createApp({
   authService,
   waitlistService,
   seatService,
+  loginLimit = createRateLimiter({ limit: configuredLimit('LOGIN_RATE_LIMIT', 10) }),
+  checkinLimit = createRateLimiter({ limit: configuredLimit('CHECKIN_RATE_LIMIT', 120) }),
 } = {}) {
   const dataRepository = repository ?? createMemoryRepository();
   const events = eventService ?? createEventService(dataRepository);
@@ -160,6 +186,7 @@ export function createApp({
   const auth = authService ?? createAuthService(dataRepository);
   const waitlists = waitlistService ?? createWaitlistService(dataRepository);
   const seats = seatService ?? createSeatService(dataRepository);
+  const checkin = createCheckinService(dataRepository);
   const router = createRouter();
   registerAuthRoutes(router, auth);
   router.register('GET', '/health', () => ({ statusCode: 200, body: { status: 'ok' } }));
@@ -209,6 +236,21 @@ export function createApp({
     statusCode: 200,
     body: await bookings.listBookings(requireRole(context.request, 'attendee').userId),
   }));
+  router.register('GET', '/api/bookings/:reference/ticket', async ({ request: context, params }) => {
+    const user = requireRole(context.request, 'attendee');
+    const booking = await dataRepository.getBookingByReference(params.reference);
+    if (!booking || booking.userId !== user.userId) {
+      throw new DomainError('Booking was not found.', 'NOT_FOUND');
+    }
+    if (booking.status !== 'paid') {
+      throw new DomainError('A paid, unused booking is required.', 'INVALID_STATE');
+    }
+    return { statusCode: 200, body: { token: signTicketToken(booking.reference) } };
+  });
+  router.register('POST', '/api/checkin', async ({ request: context }) => {
+    requireRole(context.request, 'staff');
+    return { statusCode: 200, body: await checkin.checkIn(requireBody(context.body)) };
+  });
   router.register('POST', '/api/bookings/:reference/pay', async ({ request: context, params }) => ({
     statusCode: 200,
     body: await bookings.payBooking(
@@ -260,8 +302,24 @@ export function createApp({
   }));
 
   return createServer(async (request, response) => {
+    applySecurityHeaders(response);
     try {
       const requestUrl = new URL(request.url ?? '/', 'http://localhost');
+      const routePath = (request.url ?? '/').split(/[?#]/, 1)[0].replace(/\/+$/, '');
+      if (routePath.startsWith('/api/')) response.setHeader('Cache-Control', 'no-store');
+      if (request.method === 'POST') {
+        const limiter = routePath === '/api/auth/login' ? loginLimit
+          : routePath === '/api/checkin' ? checkinLimit : undefined;
+        if (limiter) {
+          const result = limiter(request.socket.remoteAddress);
+          if (!result.allowed) {
+            response.setHeader('Retry-After', result.retryAfter);
+            request.resume();
+            sendError(response, 429, 'RATE_LIMITED', 'Too many attempts. Try again later.');
+            return;
+          }
+        }
+      }
       const body = await readJsonBody(request);
       const routeResponse = await router.dispatch(request.method ?? '', request.url ?? '/', {
         request,
@@ -291,6 +349,7 @@ export function createApp({
         statusCode,
         statusCode === 500 ? 'INTERNAL_ERROR' : error.code,
         statusCode === 500 ? 'An internal server error occurred.' : error.message,
+        error?.code === 'DUPLICATE' ? { checkedInAt: error.checkedInAt } : {},
       );
     }
   });

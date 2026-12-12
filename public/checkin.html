@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Ticket check-in | Afterglow</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body class="event-page">
+    <header class="site-header shell">
+      <a class="brand" href="/">afterglow</a>
+      <nav class="site-nav" data-site-nav aria-label="Main navigation"></nav>
+      <div class="site-account" data-site-account></div>
+    </header>
+    <main class="shell event-main">
+      <h1>Ticket check-in</h1>
+      <p id="checkin-status" role="status" aria-live="polite">Loading events…</p>
+      <form id="checkin-form" hidden>
+        <label for="event-picker">Published event</label>
+        <select id="event-picker"><option value="">Enter an event ID</option></select>
+        <label for="event-id">Event ID</label>
+        <input id="event-id" name="eventId" maxlength="100" required>
+        <label for="ticket-token">Ticket token</label>
+        <input id="ticket-token" name="token" maxlength="512" autocomplete="off" spellcheck="false" required>
+        <p>Paste the token or focus this field and use a scanner that types the decoded token.</p>
+        <button type="submit" class="button button-accent">Check in</button>
+      </form>
+    </main>
+    <script type="module" src="/js/navigation.js"></script>
+    <script type="module" src="/js/pages/checkin.js"></script>
+  </body>
+</html>
