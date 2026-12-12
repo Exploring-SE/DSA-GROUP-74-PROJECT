@@ -22,7 +22,10 @@ async function request(path, options = {}) {
   const body = await response.json().catch(() => undefined);
   if (!response.ok) {
     if (response.status === 401) clearSession();
-    throw apiError(body, response.status);
+    const error = apiError(body, response.status);
+    error.checkedInAt = body?.error?.checkedInAt;
+    error.retryAfter = response.headers.get('Retry-After');
+    throw error;
   }
   return body;
 }
@@ -79,6 +82,14 @@ export async function getWaitlistOffers() {
 
 export async function acceptWaitlistOffer(offerId) {
   return request(`/api/waitlist/offers/${encodeURIComponent(offerId)}/accept`, { method: 'POST' });
+}
+
+export async function getTicketToken(reference) {
+  return request(`/api/bookings/${encodeURIComponent(reference)}/ticket`);
+}
+
+export async function checkInTicket(details) {
+  return request('/api/checkin', { method: 'POST', body: details });
 }
 
 export async function getBookings() {

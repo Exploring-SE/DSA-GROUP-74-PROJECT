@@ -39,6 +39,8 @@ export function initializeNavigation() {
   if (user?.role === 'attendee') navigation.append(createLink('My tickets', '/tickets.html'));
   if (user?.role === 'organizer') navigation.append(createLink('Organizer dashboard', '/organizer.html'));
 
+  if (user?.role === 'staff') navigation.append(createLink('Check-in', '/checkin.html'));
+
   account.replaceChildren();
   if (!user) {
     account.append(createLink('Sign in', '/login.html'));
