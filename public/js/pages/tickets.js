@@ -92,26 +92,76 @@ function cancellationCard(booking, event) {
   return el('article', { className: 'booking-card' }, details);
 }
 
+async function copyTicketCode(value) {
+  let clipboardError;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable.');
+    await navigator.clipboard.writeText(value);
+    return;
+  } catch (error) {
+    clipboardError = error;
+  }
+
+  const helper = document.createElement('textarea');
+  helper.value = value;
+  helper.setAttribute('readonly', '');
+  helper.setAttribute('aria-hidden', 'true');
+  Object.assign(helper.style, {
+    position: 'fixed',
+    left: '-10000px',
+    top: '-10000px',
+    width: '1px',
+    height: '1px',
+    opacity: '0',
+    pointerEvents: 'none',
+  });
+  document.body.append(helper);
+  try {
+    helper.focus();
+    helper.select();
+    helper.setSelectionRange(0, value.length);
+    if (!document.execCommand?.('copy')) throw clipboardError;
+  } finally {
+    helper.remove();
+  }
+}
+
 function ticketPanel(reference) {
   const panel = el('div');
   const message = el('p', { text: 'Loading ticket token…' });
   panel.append(message);
   getTicketToken(reference).then(({ token }) => {
-    const fallback = el('textarea', { className: 'ticket-token' });
-    fallback.readOnly = true;
-    fallback.value = token;
-    fallback.setAttribute('aria-label', 'Signed ticket token');
-    panel.append(fallback);
     const qr = el('div', { className: 'ticket-qr', role: 'img', 'aria-label': 'Ticket QR code' });
+    const copyStatus = el('span', { className: 'ticket-copy-status', role: 'status', 'aria-live': 'polite' });
+    const copyButton = el('button', {
+      className: 'button button-quiet',
+      type: 'button',
+      text: 'Copy ticket code',
+      onClick: async () => {
+        copyButton.disabled = true;
+        try {
+          await copyTicketCode(token);
+          copyStatus.textContent = 'Ticket code copied. Paste it on the staff check-in page if needed.';
+        } catch {
+          copyStatus.textContent = 'Copy is blocked in this browser. Ask staff to scan the QR code or use a keyboard scanner.';
+        } finally {
+          copyButton.disabled = false;
+        }
+      },
+    });
+    const tools = el('div', { className: 'ticket-tools' }, [copyButton, copyStatus]);
+    panel.append(qr, tools);
     try {
       // The vendored SVG renderer reuses an internal ID. Each ticket gets its own scope.
-      const host = el('div');
+      const host = el('div', { className: 'ticket-qr-host' });
+      host.style.width = '100%';
+      host.style.height = '100%';
+      host.style.display = 'block';
       qr.attachShadow({ mode: 'open' }).append(host);
       new globalThis.QRCode(host, { text: token, useSVG: true });
-      panel.insertBefore(qr, fallback);
-      message.textContent = 'Show the QR code or copy the token for staff check-in.';
+      message.textContent = 'Show this QR code at the door, or copy the ticket code for manual check-in.';
     } catch {
-      message.textContent = 'QR code unavailable. Copy the token for staff check-in.';
+      message.textContent = 'QR code unavailable. Try copying the ticket code for manual check-in.';
     }
   }).catch(() => {
     message.textContent = 'Ticket unavailable. Refresh the page to check the booking status.';
