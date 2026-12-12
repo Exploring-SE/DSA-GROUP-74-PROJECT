@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sign in — Afterglow</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+
+<body class="event-page">
+  <header class="site-header shell"><a class="brand" href="/" aria-label="Afterglow home"><span class="brand-mark"
+        aria-hidden="true">✦</span><span>afterglow</span></a>
+    <nav class="site-nav" data-site-nav aria-label="Main navigation"></nav>
+    <div class="site-account" data-site-account></div>
+  </header>
+  <main class="shell event-main">
+    <section class="ticket-panel auth-card">
+      <p class="eyebrow">Your Afterglow</p>
+      <h1>Sign in or join</h1>
+      <form id="login-form" class="form-stack"><label class="form-field">Email<input name="email" type="email" required
+            autocomplete="email"></label><label class="form-field">Password<input name="password" type="password"
+            required minlength="8" autocomplete="current-password"></label><button class="button button-dark"
+          type="submit">Sign in</button></form>
+      <hr>
+      <h2>Create an attendee account</h2>
+      <form id="signup-form" class="form-stack"><label class="form-field">Email<input name="email" type="email" required
+            autocomplete="email"></label><label class="form-field">Password<input name="password" type="password"
+            required minlength="8" autocomplete="new-password"></label><button class="button button-accent"
+          type="submit">Sign up</button></form>
+      <p id="status" class="form-message" role="alert"></p>
+    </section>
+  </main>
+  <script type="module" src="/js/navigation.js"></script>
+  <script type="module" src="/js/pages/login.js"></script>
+</body>
+
+</html>

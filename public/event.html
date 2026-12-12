@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Choose your tickets and get ready for a memorable night.">
+    <title>Event — Afterglow</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body class="event-page">
+    <header class="site-header shell"><a class="brand" href="/" aria-label="Afterglow home"><span class="brand-mark" aria-hidden="true">✦</span><span>afterglow</span></a><nav class="site-nav" data-site-nav aria-label="Main navigation"></nav><div class="site-account" data-site-account></div></header>
+    <main class="shell event-main">
+      <div class="page-status" id="page-status" role="status" aria-live="polite"></div>
+      <section id="event-content" hidden>
+        <div class="event-hero-image" id="event-image" role="img" aria-label=""></div>
+        <div class="event-layout">
+          <article class="event-details"><p class="eyebrow" id="event-category"></p><h1 id="event-title"></h1><p class="event-description" id="event-description"></p><div class="event-meta-list"><div><span class="meta-icon" aria-hidden="true">◷</span><div><small>Date</small><strong id="event-date"></strong></div></div><div><span class="meta-icon" aria-hidden="true">⌖</span><div><small>Where</small><strong id="event-location"></strong></div></div></div></article>
+          <aside class="ticket-panel" aria-labelledby="ticket-heading"><div class="panel-heading"><p class="eyebrow">Make it yours</p><h2 id="ticket-heading">Choose your tickets</h2></div><div class="tier-list" id="tier-list"></div><p class="form-note">You can choose up to 10 tickets per booking.</p></aside>
+        </div>
+      </section>
+      <section class="checkout-panel" id="checkout-panel" hidden aria-labelledby="checkout-title"><div class="checkout-heading"><p class="eyebrow">Almost there</p><h2 id="checkout-title">Your night, held for you.</h2><p>Complete your mock payment before the hold expires.</p></div><div class="hold-timer" aria-live="polite"><span class="timer-dot" aria-hidden="true"></span><span>Seats held for</span><strong id="countdown">10:00</strong></div><div class="checkout-grid"><div class="order-summary" id="order-summary"></div><form class="payment-form" id="payment-form"><label>Mock payment token<input id="payment-token" name="token" value="tok_success" required autocomplete="off"></label><p class="form-note">Use <code>tok_success</code> to confirm or <code>tok_declined</code> to test a retry.</p><button class="button button-accent" type="submit" id="pay-button">Confirm payment <span aria-hidden="true">↗</span></button><p class="payment-message" id="payment-message" role="alert" hidden></p></form></div></section>
+      <section class="confirmation" id="confirmation" hidden aria-live="polite"><div class="confirmation-mark" aria-hidden="true">✓</div><p class="eyebrow">You are going</p><h2>Consider it a plan.</h2><p>Your booking is confirmed. Keep this reference somewhere handy.</p><div class="reference-card"><span>Booking reference</span><strong id="booking-reference"></strong></div><a class="button button-dark" href="/">Discover another night <span aria-hidden="true">↗</span></a></section>
+    </main>
+    <script type="module" src="/js/navigation.js"></script>
+    <script type="module" src="/js/pages/event.js"></script>
+  </body>
+</html>

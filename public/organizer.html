@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Organizer dashboard — Afterglow</title><link rel="stylesheet" href="/css/styles.css"></head>
+  <body class="event-page">
+    <header class="site-header shell"><a class="brand" href="/" aria-label="Afterglow home"><span class="brand-mark" aria-hidden="true">✦</span><span>afterglow</span></a><nav class="site-nav" data-site-nav aria-label="Main navigation"></nav><div class="site-account" data-site-account></div></header>
+    <main class="shell event-main">
+      <section class="ticket-panel"><p class="eyebrow">Organizer studio</p><h1>Build your programme</h1><form id="event-form" class="form-stack"><label class="form-field">Title<input name="title" required></label><label class="form-field">City<input name="city" required></label><label class="form-field">Venue<input name="venue" required></label><label class="form-field">Date<input name="date" type="date" required></label><button class="button button-dark" type="submit">Create event</button></form><p id="status" class="form-message" role="alert"></p></section>
+      <section class="form-section"><h2>Add a tier or publish</h2><form id="tier-form" class="form-grid"><label class="form-field">Event ID<input name="eventId" required></label><label class="form-field">Tier name<input name="name" required></label><label class="form-field">Price in cents<input name="priceCents" type="number" min="0" required></label><label class="form-field">Capacity<input name="capacity" type="number" min="1" required></label><button class="button button-accent" type="submit">Add tier</button></form><div id="actions"></div></section>
+    </main>
+    <script type="module" src="/js/navigation.js"></script>
+    <script type="module" src="/js/pages/organizer.js"></script>
+  </body>
+</html>
