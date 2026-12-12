@@ -20,7 +20,16 @@ function requireOwner(ownerId, userId) {
   }
 }
 
-export function createBookingService(repository, paymentGateway, clock = createClock()) {
+function publicBooking(booking) {
+  if (!booking) return booking;
+  const result = { ...booking };
+  delete result.refundStatus;
+  delete result.refundCents;
+  delete result.refundStartedAt;
+  return result;
+}
+
+export function createBookingService(repository, paymentGateway, clock = createClock(), seatService) {
   async function getOwnedBooking(reference, userId) {
     requireIdentity(userId);
     const booking = requireRecord(
@@ -29,6 +38,13 @@ export function createBookingService(repository, paymentGateway, clock = createC
     );
     requireOwner(booking.userId, userId);
     return booking;
+  }
+
+  async function offerReleasedSeats(booking) {
+    if (!seatService || typeof seatService.offerNext !== 'function') return undefined;
+    const tier = await repository.getTier(booking.tierId);
+    if (!tier) return undefined;
+    return seatService.offerNext(tier.eventId, booking.tierId);
   }
 
   return {
@@ -49,6 +65,9 @@ export function createBookingService(repository, paymentGateway, clock = createC
 
     async payBooking(reference, userId, payment = {}) {
       const booking = await getOwnedBooking(reference, userId);
+      if (booking.status === 'cancelled' && booking.cancellationReason === 'expired') {
+        throw new DomainError('This booking expired before payment.', 'BOOKING_EXPIRED');
+      }
       assertTransition(booking.status, 'paid');
       const paymentDetails = payment ?? {};
 
@@ -73,54 +92,77 @@ export function createBookingService(repository, paymentGateway, clock = createC
 
     async cancelBooking(reference, userId) {
       const booking = await getOwnedBooking(reference, userId);
-      const wasPaid = booking.status === 'paid';
-      if (booking.status !== 'pending' && !wasPaid) {
+      if (booking.status === 'pending') {
+        let finalBooking;
+        if (typeof repository.cancelAndReleaseBooking === 'function') {
+          finalBooking = await repository.cancelAndReleaseBooking(reference, 'pending');
+        } else {
+          const cancelled = typeof repository.compareAndSetBookingStatus === 'function'
+            ? await repository.compareAndSetBookingStatus(reference, 'pending', 'cancelled')
+            : await repository.updateBookingStatus(reference, 'cancelled');
+          finalBooking = typeof repository.releaseBookingSeats === 'function'
+            ? await repository.releaseBookingSeats(cancelled.id)
+            : cancelled;
+        }
+        await offerReleasedSeats(finalBooking);
+        return finalBooking;
+      }
+
+      if (booking.status !== 'paid') {
         if (booking.status === 'cancelled' || booking.status === 'refunded') {
           throw new DomainError('Booking is already cancelled.', 'ALREADY_CANCELLED');
         }
         throw new DomainError('Booking cannot be cancelled.', 'INVALID_TRANSITION');
       }
 
-      let refundCents = 0;
-      if (wasPaid) {
-        const event = requireRecord(await repository.getEvent(booking.eventId), 'Event');
-        refundCents = calculateRefund({
-          amountCents: booking.priceCents,
-          startsAt: event.date,
-          now: clock.now(),
+      const event = requireRecord(await repository.getEvent(booking.eventId), 'Event');
+      const refundCents = calculateRefund({
+        amountCents: booking.priceCents,
+        startsAt: event.date,
+        now: clock.now(),
+      });
+
+      if (typeof repository.claimRefund !== 'function' || typeof repository.completeRefund !== 'function') {
+        throw new DomainError('Refund lifecycle is not supported by this repository.', 'INVALID_STATE');
+      }
+      const claim = await repository.claimRefund(reference, refundCents, clock.now());
+      if (claim.inProgress) {
+        throw new DomainError('A refund is already being processed.', 'REFUND_IN_PROGRESS');
+      }
+      if (!claim.claimed) {
+        if (claim.booking?.status === 'cancelled' || claim.booking?.status === 'refunded') {
+          throw new DomainError('Booking is already cancelled.', 'ALREADY_CANCELLED');
+        }
+        throw new DomainError('Booking cannot be cancelled.', 'INVALID_TRANSITION');
+      }
+
+      const claimedRefundCents = claim.refundCents ?? refundCents;
+      const refund = paymentGateway.refundPayment
+        ?? paymentGateway.processRefund
+        ?? paymentGateway.refund;
+      if (typeof refund !== 'function') {
+        await repository.markRefundFailed(reference);
+        throw new DomainError('Payment gateway does not support refunds.', 'INVALID_STATE');
+      }
+
+      let result;
+      try {
+        result = await refund.call(paymentGateway, {
+          amountCents: claimedRefundCents,
+          idempotencyKey: reference,
         });
+      } catch (error) {
+        await repository.markRefundFailed(reference);
+        throw error;
+      }
+      if (result.status !== 'success') {
+        await repository.markRefundFailed(reference);
+        throw new DomainError('Refund failed.', result.code ?? 'REFUND_FAILED');
       }
 
-      let cancelled;
-      if (typeof repository.compareAndSetBookingStatus === 'function') {
-        cancelled = await repository.compareAndSetBookingStatus(
-          reference,
-          booking.status,
-          'cancelled',
-        );
-      } else {
-        assertTransition(booking.status, 'cancelled');
-        cancelled = await repository.updateBookingStatus(reference, 'cancelled');
-      }
-
-      if (wasPaid) {
-        const refund = paymentGateway.refundPayment
-          ?? paymentGateway.processRefund
-          ?? paymentGateway.refund;
-        if (typeof refund !== 'function') {
-          throw new DomainError('Payment gateway does not support refunds.', 'INVALID_STATE');
-        }
-        const result = await refund.call(paymentGateway, { amountCents: refundCents });
-        if (result.status !== 'success') {
-          throw new DomainError('Refund failed.', result.code ?? 'REFUND_FAILED');
-        }
-      }
-
-      if (typeof repository.releaseBookingSeats === 'function') {
-        return repository.releaseBookingSeats(cancelled.id);
-      }
-
-      return cancelled;
+      const cancelled = await repository.completeRefund(reference, claimedRefundCents);
+      await offerReleasedSeats(cancelled);
+      return publicBooking(cancelled);
     },
 
     async listBookings(userId) {

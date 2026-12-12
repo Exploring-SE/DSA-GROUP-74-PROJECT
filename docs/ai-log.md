@@ -1,3 +1,28 @@
+## Build 1 — Task 4: Inventory
+
+**What I asked:** Implement the in-memory inventory for events, ticket tiers,
+bookings, cancellations, booking reference lookup, and FIFO waitlists. Inspect
+the available branches for the shared modules and keep changes limited to
+`src/domain/inventory.js`.
+
+**What came back:** The AI implemented all seven inventory functions. Its first
+version included local replacements for the missing ID, error, and queue modules
+so Task 4 could run on its own.
+
+**What was wrong:** Those replacements duplicated responsibilities assigned to
+my teammates. The inventory needed to use the shared modules once the branches
+were brought together.
+
+**What I changed:** I asked the AI to inspect the branches and replace the local
+implementations with imports. It confirmed the ID and queue interfaces. The
+`DomainError(code, message)` constructor and `.code` property still need
+confirmation because `errors.js` was unavailable.
+
+**How I checked it:** The syntax check passed. Isolated tests passed using the
+actual ID and queue code from their branches and an in-memory error mock. The
+tests covered booking limits, sold-out bookings leaving inventory unchanged,
+cancellation, reference collisions, and FIFO waitlist order. Full integration
+testing is pending until all three shared modules are available together.
 # AI log
 
 Every time you give an AI tool a significant prompt, add an entry. Three lines each.
@@ -144,7 +169,6 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What was wrong:** The cross-page section link did not carry its requested destination into the homepage. The terminal’s display of symbols such as em dashes and currency signs also looked suspicious, but byte/code-point inspection showed valid UTF-8 characters rather than corruption.
 - **Corrections made after review:** Updated `public/js/navigation.js` so section links use a temporary encoded `section` query, the homepage scrolls to the requested section, and then replaces the URL with `/`. Added an immediate scroll fallback for reliable loading. No backend, authentication, API, database, booking, or payment logic was changed.
 - **Actual tests and commands run:** `npm.cmd test` passed 93 tests with 0 failures. HTML checks confirmed all five pages contain the shared navigation and account attributes and load `/js/navigation.js`. `node --check` passed for all JavaScript files under `public/js` and `src`. `git diff --check` completed without whitespace errors, with only normal line-ending warnings. Browser checks covered homepage, event, login, tickets and organizer pages; logged-out, attendee and organizer navigation states; logout clearing the stored session; cross-page section navigation; and mobile form overflow checks.
-- **Final outcome:** The navigation correction is complete, the reported malformed attributes were not present in the inspected files, valid UTF-8 content was preserved, and the existing Build 7 functionality remained passing.
 
 ## Build 8
 ### Prompt 1: Build 8 prompt (docs/build-8.md)
@@ -186,3 +210,22 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **Rules I was unsure about:** None.
 
 
+
+## Build 9
+
+- **What I asked:** Add signed ticket tokens, staff-only atomic check-in, security headers, rate limiting, CI and demonstration tests.
+- **What came back:** The first implementation checked token length inside the verifier, after the existing JSON reader had already buffered the request body. It protected the signature validator but still read an unnecessarily large body into memory.
+- **What was wrong and what changed:** A new HTTP test sent an oversized check-in request and got 400 instead of the intended 413. The JSON reader in `src/http/app.js` now counts bytes while reading, stops buffering above 64 KiB, and returns `BODY_TOO_LARGE`. The test reproduced the first draft's failure and passed after the correction. Review size limits at the boundary before parsing, as well as validating the decoded field.
+
+### Build 9 QR replacement
+
+- **What I asked:** Locate the original course QR encoder or vendor standalone QRCode.js and verify the browser output.
+- **What came back:** The course instructions referenced the path, but the checkout, Git history and available course files lacked the encoder. The approved fallback is the unchanged official source at commit `04f46c6a0708418cb7b96fc563eacae0fbf77674`, with its MIT license alongside it.
+- **What review found:** The upstream canvas path probes a data URL and the SVG path reuses an internal ID. The integration uses the upstream SVG option in a separate shadow root per ticket. Chrome rendered two simultaneous paid tickets without CSP violations. An independent decoder matched each image to the exact token, and a decoded token passed the staff check-in API once.
+
+## Build 8 completion and reliability audit
+
+- **What was requested:** Audit the merged Build 1–9 implementation, integrate Build 8 waitlists through the SQLite-backed application, make waitlist offers and cancellation/refund flows safe under concurrency and recovery, add SQLite integration coverage, preserve the existing Afterglow frontend, and report the absent instructor debugging exercise honestly.
+- **What the initial implementation got wrong:** Waitlist joins checked for duplicates before inserting, offer generation read the queue and reserved seats in separate operations, offer acceptance did not verify the conditional update before inserting a booking, and expiry could release the same held seats more than once. The live cancellation service also did not trigger the seat-offer path. Paid cancellation changed the booking to `cancelled` before refund success, leaving failed refunds unrecoverable and making process interruption unsafe.
+- **What was corrected:** Added SQLite transactions, `BEGIN IMMEDIATE`, conditional updates, affected-row checks, a unique waitlist-entry index, an active-offer constraint, and safe cleanup of legacy duplicate records. Offer creation, expiry, and acceptance are now atomic. Added persisted refund state and timestamps, an idempotent mock-refund key, recoverable refund retries, atomic refund completion with seat release, expired-booking payment rejection, and waitlist handoff from cancellation and maintenance. Reused the existing booking, seat, waitlist, maintenance, repository, API, and frontend implementations; no duplicate service or route was introduced.
+- **How it was verified:** The original suite passed 125 tests before the audit. The final suite passed 133 tests with 0 failures, including 8 temporary-SQLite integration tests for concurrent joins, offer generation, acceptance, expiry, refund recovery, simultaneous cancellation, maintenance, expired-payment rejection, and the SQLite-backed HTTP API path. Changed JavaScript files passed `node --check`; `git diff --check` was run. Browser workflows were not claimed as verified by this audit. `docs/debugging-exercise.md` is absent from the repository and no instructor exercise was fabricated; it remains an outstanding course deliverable.

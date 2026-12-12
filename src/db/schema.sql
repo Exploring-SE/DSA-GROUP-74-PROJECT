@@ -35,7 +35,12 @@ CREATE TABLE IF NOT EXISTS bookings (
   price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
   status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
   seats_released INTEGER NOT NULL DEFAULT 0 CHECK (seats_released IN (0, 1)),
-  created_at INTEGER
+  created_at INTEGER,
+  refund_status TEXT NOT NULL DEFAULT 'none' CHECK (refund_status IN ('none', 'processing', 'failed', 'succeeded')),
+  refund_cents INTEGER,
+  refund_started_at INTEGER,
+  cancellation_reason TEXT CHECK (cancellation_reason IS NULL OR cancellation_reason IN ('manual', 'expired')),
+  checked_in_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS waitlist_entries (
