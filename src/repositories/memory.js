@@ -15,6 +15,7 @@ export function createMemoryRepository() {
   const store = createStore();
   const users = new Map();
   const releasedBookingIds = new Set();
+  const releasedOfferIds = new Set();
   const waitlistEntries = new Map();
   const waitlistOffers = new Map();
 
@@ -80,6 +81,40 @@ export function createMemoryRepository() {
       return booking;
     },
 
+    async claimRefund(reference, refundCents) {
+      const booking = findBookingByReference(store, reference);
+      if (!booking) throw new DomainError('Booking was not found.', 'NOT_FOUND');
+      if (booking.status !== 'paid' || booking.refundStatus === 'succeeded') {
+        return { claimed: false, booking };
+      }
+      if (booking.refundStatus === 'processing') {
+        return { claimed: false, inProgress: true, booking };
+      }
+      booking.refundStatus = 'processing';
+      booking.refundCents ??= refundCents;
+      return { claimed: true, refundCents: booking.refundCents, booking };
+    },
+
+    async markRefundFailed(reference) {
+      const booking = findBookingByReference(store, reference);
+      if (booking?.refundStatus === 'processing') booking.refundStatus = 'failed';
+      return booking;
+    },
+
+    async completeRefund(reference, refundCents) {
+      const booking = findBookingByReference(store, reference);
+      if (!booking) throw new DomainError('Booking was not found.', 'NOT_FOUND');
+      if (booking.status === 'cancelled' && booking.refundStatus === 'succeeded') return booking;
+      if (booking.status !== 'paid' || booking.refundStatus !== 'processing') {
+        throw new DomainError('Refund is not ready to complete.', 'INVALID_STATE');
+      }
+      booking.refundStatus = 'succeeded';
+      booking.refundCents = refundCents;
+      booking.status = 'cancelled';
+      await this.releaseBookingSeats(booking.id);
+      return booking;
+    },
+
     async getBookingByReference(reference) {
       return findBookingByReference(store, reference);
     },
@@ -109,6 +144,25 @@ export function createMemoryRepository() {
       assertTransition(booking.status, nextStatus);
       booking.status = nextStatus;
       return booking;
+    },
+
+    async cancelAndReleaseBooking(reference, expectedStatus = 'pending', reason = 'manual') {
+      const booking = findBookingByReference(store, reference);
+      if (!booking) throw new DomainError('Booking was not found.', 'NOT_FOUND');
+      if (booking.status !== expectedStatus) {
+        if (booking.status === 'cancelled' || booking.status === 'refunded') {
+          throw new DomainError('Booking is already cancelled.', 'ALREADY_CANCELLED');
+        }
+        throw new DomainError('Booking status changed.', 'INVALID_TRANSITION');
+      }
+      booking.status = 'cancelled';
+      Object.defineProperty(booking, 'cancellationReason', {
+        value: reason,
+        writable: true,
+        configurable: true,
+        enumerable: false,
+      });
+      return this.releaseBookingSeats(booking.id);
     },
 
     async releaseBookingSeats(bookingId) {
@@ -146,7 +200,9 @@ export function createMemoryRepository() {
     },
 
     async listBookingsByUserId(userId) {
-      return [...store.bookings.values()].filter((booking) => booking.userId === userId);
+      return [...store.bookings.values()]
+        .filter((booking) => booking.userId === userId)
+        .map(({ refundStatus, refundCents, refundStartedAt, ...booking }) => booking);
     },
 
     async listPendingBookings() {
@@ -167,6 +223,36 @@ export function createMemoryRepository() {
 
     async listWaitlistEntries(tierId) {
       return [...(waitlistEntries.get(tierId) ?? [])].map((entry) => ({ ...entry }));
+    },
+
+    async listWaitlistTierIds() {
+      return [...waitlistEntries.entries()]
+        .filter(([, entries]) => entries.length > 0)
+        .map(([tierId]) => tierId);
+    },
+
+    async createNextWaitlistOffer(eventId, tierId, expiresAt) {
+      const active = [...waitlistOffers.values()].find(
+        (offer) => offer.tierId === tierId && offer.status === 'offered',
+      );
+      if (active) return undefined;
+      const tier = store.tiers.get(tierId);
+      const entry = (waitlistEntries.get(tierId) ?? [])[0];
+      if (!tier || !entry || entry.quantity > tier.available) return undefined;
+      tier.available -= entry.quantity;
+      const offer = {
+        id: `${Date.now()}-${Math.random()}`,
+        eventId,
+        tierId,
+        userId: entry.userId,
+        customerName: entry.customerName,
+        quantity: entry.quantity,
+        expiresAt,
+        status: 'offered',
+      };
+      waitlistOffers.set(offer.id, offer);
+      waitlistEntries.set(tierId, (waitlistEntries.get(tierId) ?? []).slice(1));
+      return { ...offer };
     },
 
     async createWaitlistOffer(offer) {
@@ -190,8 +276,29 @@ export function createMemoryRepository() {
       return { ...offer };
     },
 
-    async acceptWaitlistOffer(offer) {
-      if (offer.status !== 'offered') {
+    async expireWaitlistOffer(offerId, now) {
+      const offer = waitlistOffers.get(offerId);
+      if (!offer || offer.status !== 'offered' || offer.expiresAt > now) return false;
+      offer.status = 'expired';
+      if (!releasedOfferIds.has(offerId)) {
+        const tier = store.tiers.get(offer.tierId);
+        tier.available = Math.min(tier.capacity, tier.available + offer.quantity);
+        releasedOfferIds.add(offerId);
+      }
+      return true;
+    },
+
+    async acceptWaitlistOffer(offerOrId, userId, now = Date.now()) {
+      const offer = typeof offerOrId === 'string'
+        ? waitlistOffers.get(offerOrId)
+        : waitlistOffers.get(offerOrId.id);
+      if (!offer) throw new DomainError('Waitlist offer was not found.', 'NOT_FOUND');
+      const expectedUserId = typeof offerOrId === 'string' ? userId : offer.userId;
+      if (offer.userId !== expectedUserId) {
+        throw new DomainError('You are not allowed to accept this offer.', 'FORBIDDEN');
+      }
+      if (offer.status !== 'offered' || now >= offer.expiresAt) {
+        if (offer.status === 'offered') await this.expireWaitlistOffer(offer.id, now);
         throw new DomainError('Waitlist offer is no longer available.', 'OFFER_EXPIRED');
       }
       const tier = store.tiers.get(offer.tierId);

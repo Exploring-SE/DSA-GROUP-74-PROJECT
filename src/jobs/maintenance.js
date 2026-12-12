@@ -39,7 +39,9 @@ export async function runMaintenance(options = {}, second, third, fourth) {
     if (now - createdAt < holdTimeMs) continue;
 
     try {
-      if (typeof repository.compareAndSetBookingStatus === 'function') {
+      if (typeof repository.cancelAndReleaseBooking === 'function') {
+        await repository.cancelAndReleaseBooking(booking.reference, 'pending', 'expired');
+      } else if (typeof repository.compareAndSetBookingStatus === 'function') {
         await repository.compareAndSetBookingStatus(
           booking.reference,
           'pending',
@@ -48,7 +50,7 @@ export async function runMaintenance(options = {}, second, third, fourth) {
       } else {
         await repository.updateBookingStatus(booking.reference, 'cancelled');
       }
-      if (typeof repository.releaseBookingSeats === 'function') {
+      if (typeof repository.cancelAndReleaseBooking !== 'function' && typeof repository.releaseBookingSeats === 'function') {
         await repository.releaseBookingSeats(booking.id);
       }
       expiredBookingIds.push(booking.id);
@@ -63,8 +65,14 @@ export async function runMaintenance(options = {}, second, third, fourth) {
   }
 
   const offers = [];
+  if (seats && typeof seats.expireOffers === 'function') {
+    offers.push(...await seats.expireOffers());
+  }
   if (seats && typeof seats.offerNext === 'function') {
-    for (const tierId of freedTierIds) {
+    const waitlistTierIds = typeof repository.listWaitlistTierIds === 'function'
+      ? await repository.listWaitlistTierIds()
+      : [];
+    for (const tierId of [...new Set([...freedTierIds, ...waitlistTierIds])]) {
       const tier = await repository.getTier(tierId);
       if (tier) {
         const offer = await seats.offerNext(tier.eventId, tierId);
