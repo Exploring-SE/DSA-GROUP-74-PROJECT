@@ -100,7 +100,11 @@ For a demo database, seed the fixed demo accounts and sample event:
 npm.cmd run seed
 ```
 
-The staff login created by this command is `staff@example.com`, with the password currently in `SEED_STAFF_PASSWORD`. The staff account is created only when that variable is set. If the fixed seed account already exists, supplying the variable updates that account's password; the script does not delete the database, reset other users, or clear existing bookings.
+The organizer login created by this command is `organizer@example.com`, with the password currently in `SEED_ORGANIZER_PASSWORD`. The organizer account is created only when that variable is set.
+
+The staff login created by this command is `staff@example.com`, with the password currently in `SEED_STAFF_PASSWORD`. The staff account is created only when that variable is set.
+
+If either fixed seed account already exists, supplying its variable updates that account's password; the script does not delete the database, reset other users, or clear existing bookings
 
 Start the application with the actual `package.json` script:
 
